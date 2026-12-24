@@ -1,6 +1,6 @@
 // Service worker: guarda la app completa para que abra sin internet y recibe lo que
 // otras apps comparten. La versión la calcula «npm run version-sw»: no editar a mano.
-const VERSION = 'db09201c8b';
+const VERSION = '2959923ccf';
 const CACHE = `cuaderno-app-${VERSION}`;
 const ARCHIVOS = [
   './',

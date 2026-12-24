@@ -33,6 +33,7 @@ export async function guardar(lista) {
 
 /** Cambia campos de una nota y recalcula sus etiquetas si cambió el texto. */
 export async function cambiar(id, cambios) {
+  if (!notas.has(id)) throw new Error('Esa nota ya no existe.');
   const nota = { ...notas.get(id), ...cambios, modificada: Date.now() };
   if ('texto' in cambios) nota.etiquetas = extraer(nota.texto);
   await guardar(nota);

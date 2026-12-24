@@ -6,7 +6,7 @@ import { claveDia, desdeClave, nombreDia } from './fechas.js';
 const SVG = 'http://www.w3.org/2000/svg';
 const LETRAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const ANCHO = 50;
-const MAXIMO = 7; // huellas que caben en un día; después se juntan las que no
+const MAXIMO = 5; // huellas que caben en un día; después se juntan las que no
 
 const alto = (x) => 27 + 11 * Math.sin(x / 38);
 const giro = (x) => Math.atan((11 / 38) * Math.cos(x / 38)) * (180 / Math.PI);
@@ -30,9 +30,9 @@ export function dibujarCamino(porDia, { nueva = false } = {}) {
     for (let k = 0; k < cuantas; k++) {
       const x = i * ANCHO + (ANCHO * (k + 1)) / (cuantas + 1);
       const lado = paso++ % 2 ? 1 : -1; // pie izquierdo, pie derecho
-      const g = s('g', { transform: `translate(${x.toFixed(1)} ${(alto(x) + lado * 4.5).toFixed(1)}) rotate(${giro(x).toFixed(1)})` });
+      const g = s('g', { transform: `translate(${x.toFixed(1)} ${(alto(x) + lado * 5.2).toFixed(1)}) rotate(${giro(x).toFixed(1)})` });
       const pie = s('g', { class: `huella${nueva && dia === hoy && k === cuantas - 1 ? ' nueva' : ''}` });
-      pie.append(s('ellipse', { cx: 1.8, cy: 0, rx: 3, ry: 2.1 }), s('ellipse', { cx: -3.3, cy: 0, rx: 1.6, ry: 1.5 }));
+      pie.append(s('ellipse', { cx: 1.8, cy: 0, rx: 3.8, ry: 2.6 }), s('ellipse', { cx: -4.4, cy: 0, rx: 2, ry: 1.8 }));
       g.append(pie);
       svg.append(g);
     }

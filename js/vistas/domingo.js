@@ -53,7 +53,7 @@ export function vistaDomingo(raiz, parametros) {
     const repetidas = r.conteo.filter((c) => c.total > 1).slice(0, 2).map((c) => `#${c.etiqueta}`);
     const frase = !r.total
       ? (inicio === actual ? 'Esta semana el camino está por andar.' : 'Esa semana no dejaste notas.')
-      : `${r.total === 1 ? 'Dejaste' : 'Dejaste'} ${notasTexto(r.total)}.${repetidas.length ? ` Lo que más volvió fue ${repetidas.join(' y ')}.` : ''}`;
+      : `Dejaste ${notasTexto(r.total)}.${repetidas.length ? ` Lo que más volvió fue ${repetidas.join(' y ')}.` : ''}`;
     const grupo = (nombre, notas) => h('details', { 'data-grupo': nombre, open: abiertos.has(nombre) },
       h('summary', {}, `${nombre} (${notas.length})`), h('ul', {}, notas.map((n) => filaNota(n, { conDia: true }))));
     resumen.replaceChildren(

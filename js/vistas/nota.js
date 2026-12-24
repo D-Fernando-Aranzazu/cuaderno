@@ -19,8 +19,10 @@ export function vistaNota(raiz, _parametros, id) {
     const texto = campo.value.trim();
     if (!texto) { aviso.textContent = 'Una nota vacía no se guarda: se conserva el texto anterior.'; return; }
     if (texto === guardado) return;
+    const antes = guardado;
     guardado = texto;
-    await almacen.cambiar(id, { texto });
+    // Si el disco falla, la próxima tecla (o salir de la nota) lo vuelve a intentar.
+    try { await almacen.cambiar(id, { texto }); } catch (e) { guardado = antes; throw e; }
     aviso.textContent = 'Cambios guardados';
   });
   const campo = h('textarea', {

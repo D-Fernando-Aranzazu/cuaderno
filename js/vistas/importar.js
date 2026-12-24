@@ -64,7 +64,7 @@ export function vistaImportar(raiz) {
         ? 'Lo deduje del chat. Confirma que estas fechas sean correctas:'
         : 'El chat no permite saber si va primero el día o el mes. Revisa estas fechas y cambia el orden si no son correctas:'),
       h('div', { class: 'muestra' }, [...new Set([elegidos[0], elegidos.at(-1)])].filter(Boolean).map(muestra)),
-      r.autores.length > 1 && h('fieldset', { class: 'campo' }, h('legend', {}, 'De quién importar'),
+      r.autores.length < 2 ? '' : h('fieldset', { class: 'campo' }, h('legend', {}, 'De quién importar'),
         r.autores.map((a) => h('label', { class: 'opcion' }, h('input', {
           type: 'checkbox', checked: !excluidos.has(a),
           onchange: (e) => { if (e.target.checked) excluidos.delete(a); else excluidos.add(a); pintarPrevia(); },
