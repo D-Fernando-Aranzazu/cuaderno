@@ -67,6 +67,7 @@ La app deduce si el chat usa día/mes o mes/día, que depende del celular y no d
 En Más, Exportar y copias:
 
 - **Recordatorio de copia.** Escribir muestra un botón cuando hay notas que solo existen en el dispositivo: desde 10 notas la primera vez, y después cada semana si cambiaron al menos 5.
+- **Copia automática en una carpeta.** Se elige una vez en Más → Exportar y copias (Chrome 132 o más reciente en Android). Mantiene `cuaderno-copia.json` y la carpeta `cuaderno-archivos` con fotos y audios, sin cifrar; sirve, por ejemplo, con Syncthing. Es solo de salida: no lee cambios de la carpeta ni borra nada en ella. Android puede quitar el permiso al cerrar la app; entonces Escribir muestra «Poner al día».
 - **Copia completa.** Un `.zip` con las notas en JSON, las fotos y los audios. Restaura o une cuadernos: ante una nota repetida, gana la editada más tarde.
 - **Solo el texto, en JSON.** Más liviano, sin fotos ni audios.
 - **Markdown por etiqueta.** Descomprime en la bóveda: crea la carpeta `Cuaderno` con un archivo por etiqueta. Una nota con dos etiquetas aparece en los dos archivos. Las fotos y audios van en `Cuaderno/adjuntos`.

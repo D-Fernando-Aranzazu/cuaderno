@@ -4,8 +4,8 @@ import { claveDia, hora } from './fechas.js';
 import { ESTADOS } from './notas.js';
 import { leerTarea } from './tareas.js';
 
-export function aJSON(notas, ahora = new Date()) {
-  return JSON.stringify({ app: 'cuaderno', version: 2, exportado: ahora.toISOString(), notas }, null, 2);
+export function aJSON(notas, ahora = new Date(), extra = {}) {
+  return JSON.stringify({ app: 'cuaderno', version: 2, exportado: ahora.toISOString(), ...extra, notas }, null, 2);
 }
 
 const EXTENSIONES = {

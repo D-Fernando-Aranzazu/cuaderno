@@ -2,9 +2,10 @@
 import { archivosDeNotas, registroDe } from '../adjuntos.js';
 import * as almacen from '../almacen.js';
 import { ajustes } from '../almacen.js';
+import { ARCHIVO, elegir, estado as estadoCarpeta, puedeCarpeta, reactivar, soltar } from '../carpeta.js';
 import { hacerCopia } from '../copia.js';
 import { aDiario, aJSON, aMarkdown, leerJSON, nombreAdjunto, porFusionar } from '../exportar.js';
-import { claveDia, haceCuanto } from '../fechas.js';
+import { claveDia, haceCuanto, hora } from '../fechas.js';
 import { avisar, descargar, filaNota, h, intentar, preguntar } from '../ui.js';
 import { hayVoz, pedirPermiso, vozAceptada } from '../voz.js';
 import { abrirZip, crearZip } from '../zip.js';
@@ -51,16 +52,43 @@ export function vistaMas(raiz) {
   return { pintar };
 }
 
+/** Copia automática en una carpeta del dispositivo. */
+function pintarCarpeta(caja) {
+  const c = estadoCarpeta();
+  const al = (f, listo) => intentar(async () => { if (await f()) avisar(listo); });
+  const escoger = (texto, clase = '') => h('button', { type: 'button', class: `boton ${clase}`, onclick: al(elegir, `Copia guardada en ${ARCHIVO}`) }, texto);
+  const partes = [h('h2', {}, 'Copia automática en una carpeta')];
+  if (!puedeCarpeta) {
+    partes.push(h('p', { class: 'nota-suave' }, 'Este navegador no puede escribir en carpetas. En Android hace falta Chrome 132 o más reciente. Mientras tanto usa «Guardar copia completa».'));
+  } else if (!c.activa) {
+    partes.push(h('p', { class: 'nota-suave' }, `Elige una carpeta, por ejemplo una que Syncthing lleve a tu computador. Cuaderno mantendrá ahí ${ARCHIVO} y tus fotos y audios, sin cifrar. Solo escribe copias: no cambia tus notas ni borra nada de la carpeta.`),
+      h('div', { class: 'acciones' }, escoger('Elegir carpeta')));
+  } else {
+    partes.push(h('p', {}, `Carpeta: ${c.nombre}`),
+      h('p', { class: c.error ? 'error' : 'nota-suave', role: 'status' }, c.error || (c.ultima
+        ? `Última copia: ${haceCuanto(c.ultima)}, ${hora(c.ultima)}.${c.pendiente ? ' Hay cambios sin copiar.' : ''}` : 'Todavía no hay copia.')),
+      h('p', { class: 'nota-suave' }, 'Se actualiza sola unos segundos después de cada cambio. Si Android quita el permiso al cerrar la app, Escribir te mostrará un botón para ponerla al día.'),
+      h('div', { class: 'acciones' },
+        h('button', { type: 'button', class: 'boton', onclick: al(reactivar, 'Copia al día') }, 'Copiar ahora'),
+        escoger('Cambiar carpeta', 'texto'),
+        h('button', { type: 'button', class: 'boton texto', onclick: intentar(async () => { await soltar(); avisar('Ya no se copia. Lo que hay en la carpeta se queda ahí.'); }) }, 'Dejar de copiar')));
+  }
+  caja.replaceChildren(...partes);
+}
+
 export function vistaExportar(raiz) {
   const hoy = claveDia(Date.now());
   const archivo = h('input', {
-    type: 'file', accept: '.zip,.json,application/zip,application/json', class: 'campo', 'aria-label': 'Copia de Cuaderno',
+    type: 'file', multiple: true, accept: '.zip,.json,application/zip,application/json,image/*,audio/*', class: 'campo', 'aria-label': 'Copia de Cuaderno',
     onchange: intentar(async () => {
-      const f = archivo.files[0];
-      if (!f) return;
+      // Un .zip, o el .json de la carpeta de copias junto con sus fotos y audios.
+      const elegidos = [...archivo.files];
+      if (!elegidos.length) return;
+      const f = elegidos.find((x) => /\.(zip|json)$/i.test(x.name)) ?? elegidos[0];
       archivo.value = '';
       const esZip = new Uint8Array(await f.slice(0, 1).arrayBuffer())[0] === 0x50;
-      const entradas = new Map(esZip ? (await abrirZip(f)).map((e) => [e.nombre, e.leer]) : []);
+      const entradas = new Map(esZip ? (await abrirZip(f)).map((e) => [e.nombre, e.leer])
+        : elegidos.filter((x) => x !== f).map((x) => [`archivos/${x.name}`, async () => x]));
       if (esZip && !entradas.has('cuaderno.json')) throw new Error('Este .zip no es una copia de Cuaderno.');
       const { notas, danadas } = leerJSON(await (esZip ? await entradas.get('cuaderno.json')() : f).text());
       // Primero los archivos que falten y después las notas que los usan.
@@ -84,7 +112,10 @@ export function vistaExportar(raiz) {
     descargar(`${nombre}-${hoy}.zip`, await crearZip([...crear(notas), ...adjuntos]), 'application/zip');
     avisar('Descargado');
   });
-  raiz.replaceChildren(h('h1', {}, 'Exportar y copias'),
+  const carpeta = h('div', { class: 'bloque' });
+  const pintar = () => pintarCarpeta(carpeta);
+  pintar();
+  raiz.replaceChildren(h('h1', {}, 'Exportar y copias'), carpeta,
     h('ul', { class: 'menu' },
       fila('Guardar copia completa', 'Un .zip con todo: notas, fotos, audios y papelera', hacerCopia),
       fila('Solo el texto, en JSON', 'Más liviano, pero sin fotos ni audios', intentar(async () => {
@@ -94,8 +125,8 @@ export function vistaExportar(raiz) {
       fila('Markdown por etiqueta', 'Un archivo por etiqueta, listo para Obsidian', zip('cuaderno-etiquetas', aMarkdown)),
       fila('Markdown por día', 'Para la carpeta Diario de tu bóveda: tus Temas lo encuentran solos', zip('cuaderno-diario', aDiario))),
     h('div', { class: 'bloque' }, h('h2', {}, 'Restaurar o unir una copia'),
-      h('p', { class: 'nota-suave' }, 'Suma las notas de la copia a las de este dispositivo. Si una nota está en ambos lados, queda la versión editada más tarde. Así también pasas notas entre el celular y el computador.'), archivo));
-  return {};
+      h('p', { class: 'nota-suave' }, 'Suma las notas de la copia a las de este dispositivo. Si una nota está en ambos lados, queda la versión editada más tarde. Así también pasas notas entre el celular y el computador. De la carpeta de copias, elige cuaderno-copia.json junto con las fotos y audios.'), archivo));
+  return { pintar };
 }
 
 export function vistaPapelera(raiz) {

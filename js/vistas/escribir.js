@@ -4,6 +4,7 @@ import * as almacen from '../almacen.js';
 import { ajustes } from '../almacen.js';
 import { guardarArchivos, leerPortapapeles, minutos, verAdjuntos } from '../adjuntos.js';
 import { dibujarCamino } from '../camino.js';
+import { estado as estadoCarpeta, reactivar } from '../carpeta.js';
 import { hacerCopia } from '../copia.js';
 import { enCurso, extraer, sugerir, clave } from '../etiquetas.js';
 import { claveDia, esDomingo, haceCuanto, inicioSemana, rangoSemana, sumarDias } from '../fechas.js';
@@ -316,6 +317,17 @@ function pintarReencuentro() {
 
 function pintarAvisoCopia() {
   const caja = $('aviso-copia');
+  const c = estadoCarpeta();
+  if (c.activa) {
+    // Con carpeta la copia va sola; solo se avisa si falta el permiso o algo falló.
+    caja.hidden = !(c.pendiente && (!c.permiso || c.error));
+    if (!caja.hidden) {
+      caja.replaceChildren(h('span', {}, c.error || 'La copia de tu carpeta está atrasada'), c.permiso
+        ? h('a', { class: 'boton', href: '#/exportar' }, 'Ver')
+        : h('button', { type: 'button', class: 'boton', onclick: intentar(async () => { if (await reactivar()) avisar('Copia al día. Seguirá sola mientras Android mantenga el permiso.'); }) }, 'Poner al día'));
+    }
+    return;
+  }
   const n = sinCopia(almacen.vivas(), Number(ajustes.leer('copia', 0)), Date.now());
   caja.hidden = !n;
   if (n) {

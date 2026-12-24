@@ -3,6 +3,7 @@
 import * as almacen from './almacen.js';
 import * as escribir from './vistas/escribir.js';
 import { archivosDe, tipoArchivo, verAdjuntos } from './adjuntos.js';
+import { iniciarCarpeta } from './carpeta.js';
 import { avisar, usarAdjuntos } from './ui.js';
 import { vistaNotas } from './vistas/notas.js';
 import { vistaNota } from './vistas/nota.js';
@@ -144,6 +145,7 @@ try {
   almacen.alCambiar(repintar);
   addEventListener('hashchange', navegar);
   navegar();
+  iniciarCarpeta(repintar).catch((e) => console.warn('Copia en carpeta:', e));
   // Acceso directo «Nota de voz»: abre grabando.
   if (new URLSearchParams(location.search).has('grabar')) {
     history.replaceState(null, '', location.pathname);
