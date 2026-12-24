@@ -1,0 +1,32 @@
+{
+  "name": "Cuaderno",
+  "short_name": "Cuaderno",
+  "description": "Tus ideas, guardadas en tu dispositivo.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#12242a",
+  "theme_color": "#12242a",
+  "icons": [
+    { "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "iconos/icono-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "iconos/icono-adaptable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Escribir", "url": "./#/", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Buscar", "url": "./#/notas", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Domingo", "url": "./#/domingo", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] }
+  ],
+  "share_target": {
+    "action": "./compartir",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [{ "name": "archivos", "accept": ["text/plain", ".txt", "application/zip", ".zip"] }]
+    }
+  }
+}
