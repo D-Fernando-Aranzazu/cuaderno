@@ -18,6 +18,8 @@ export function crearNota(texto, extra = {}) {
     creada: ahora,
     modificada: ahora,
     origen: 'app',
+    adjuntos: [], // fotos y audios: { id, tipo, mime, … }; el contenido va aparte
+    fijada: false,
     continua: null, // id de la nota de la que nace esta
     borrada: null, // fecha en que fue a la papelera
     ...extra,
@@ -28,5 +30,14 @@ export function crearNota(texto, extra = {}) {
 export function conEtiquetas(texto, nuevas) {
   const faltan = extraer(nuevas.map((n) => `#${n.replace(/^#/, '')}`).join(' '))
     .filter((e) => !extraer(texto).includes(e));
-  return faltan.length ? `${texto.trimEnd()} ${faltan.map((e) => `#${e}`).join(' ')}` : texto;
+  return faltan.length ? `${texto.trimEnd()} ${faltan.map((e) => `#${e}`).join(' ')}`.trimStart() : texto;
+}
+
+/** Completa las notas guardadas por versiones anteriores, que no tenían estos campos. */
+export const alDia = (n) => ({ ...n, adjuntos: n.adjuntos ?? [], fijada: n.fijada ?? false });
+
+/** Cómo nombrar en una línea una nota que puede no tener texto. */
+export function enBreve(n) {
+  if (n.texto) return n.texto;
+  return n.adjuntos[0]?.tipo === 'audio' ? 'Nota de voz' : 'Foto';
 }

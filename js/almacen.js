@@ -2,6 +2,7 @@
 // disco y después se actualiza la pantalla.
 import * as bd from './bd.js';
 import { contar, extraer } from './etiquetas.js';
+import { alDia } from './notas.js';
 
 const notas = new Map();
 const oyentes = new Set();
@@ -10,7 +11,7 @@ const canal = 'BroadcastChannel' in globalThis ? new BroadcastChannel('cuaderno'
 export async function cargar() {
   const todas = await bd.leerTodas();
   notas.clear();
-  todas.forEach((n) => notas.set(n.id, n));
+  todas.forEach((n) => notas.set(n.id, alDia(n)));
 }
 
 function avisar() { oyentes.forEach((f) => f()); }
@@ -23,9 +24,10 @@ export const todas = () => [...notas.values()];
 export const vivas = () => todas().filter((n) => !n.borrada).sort((a, b) => b.creada - a.creada);
 export const papelera = () => todas().filter((n) => n.borrada).sort((a, b) => b.borrada - a.borrada);
 
-export async function guardar(lista) {
+/** Guarda notas y, en la misma operación, los archivos nuevos que usen. */
+export async function guardar(lista, archivos = []) {
   const nuevas = [lista].flat();
-  await bd.escribir(nuevas);
+  await bd.escribir(nuevas, archivos);
   nuevas.forEach((n) => notas.set(n.id, n));
   canal?.postMessage('cambio');
   avisar();
@@ -40,11 +42,37 @@ export async function cambiar(id, cambios) {
   return nota;
 }
 
-export async function eliminar(ids) {
-  await bd.eliminar(ids);
+const usados = (lista) => new Set(lista.flatMap((n) => n.adjuntos.map((a) => a.id)));
+
+/** Elimina para siempre, junto con los archivos que ninguna otra nota use. */
+export async function eliminar(ids, { conservarArchivos = false } = {}) {
+  const fuera = new Set(ids);
+  const quedan = usados(todas().filter((n) => !fuera.has(n.id)));
+  const archivos = [...usados(todas().filter((n) => fuera.has(n.id)))].filter((a) => !quedan.has(a));
+  await bd.eliminar(ids, conservarArchivos ? [] : archivos);
   ids.forEach((id) => notas.delete(id));
   canal?.postMessage('cambio');
   avisar();
+}
+
+export const { leerArchivo, idsArchivos } = bd;
+export const guardarArchivos = (archivos) => bd.escribir([], archivos);
+
+/** Adjuntos que esperan en el borrador, todavía sin nota. */
+export function adjuntosBorrador() {
+  try { return JSON.parse(ajustes.leer('borrador-adjuntos', '[]')); } catch { return []; }
+}
+
+/**
+ * Borra archivos que ya no usa nadie (fotos quitadas de una nota). Espera un día,
+ * para no tocar nada que se pueda deshacer. La fecha está al comienzo de cada id.
+ */
+export async function limpiarSueltos() {
+  const enUso = usados(todas());
+  adjuntosBorrador().forEach((a) => enUso.add(a.id));
+  const limite = Date.now() - 86400000;
+  const sueltos = (await bd.idsArchivos()).filter((id) => !enUso.has(id) && parseInt(id.split('-')[0], 36) < limite);
+  if (sueltos.length) await bd.eliminar([], sueltos);
 }
 
 // Etiquetas de arranque, para que desde el primer día haya qué tocar.
