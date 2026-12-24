@@ -12,6 +12,12 @@ test('JSON: ida y vuelta sin pérdidas', () => {
   const ns = [nota('Hola «mundo»\n#gym'), nota('b', { estado: 'resuelta', borrada: t })];
   assert.deepEqual(leerJSON(aJSON(ns)).notas, ns);
 });
+test('el día en que vuelve una nota viaja en las copias; uno inválido se descarta', () => {
+  const n = nota('llamar', { vuelve: '2026-12-27', estado: 'retomar' });
+  assert.deepEqual(leerJSON(aJSON([n])).notas, [n]);
+  assert.match(aMarkdown([n])[0].contenido, /\*\*Vuelve:\*\* 2026-12-27/);
+  assert.equal(leerJSON(aJSON([{ ...n, vuelve: '2026-02-31' }])).notas[0].vuelve, null);
+});
 test('JSON: rechaza archivos ajenos y aparta notas dañadas', () => {
   assert.throws(() => leerJSON('{'), /JSON válido/);
   assert.throws(() => leerJSON('{"notas":[]}'), /no es una copia/);

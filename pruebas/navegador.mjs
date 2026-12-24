@@ -147,6 +147,16 @@ try {
     assert.equal(await js("document.querySelectorAll('.nota img, .nota b').length"), 0);
     assert.equal(await js('window.mal'), undefined);
   });
+  await paso('Repetir trae lo último de la etiqueta y se puede deshacer', async () => {
+    await ir('#/');
+    await escribir('#gym');
+    await tocar('Repetir', '#ultima');
+    assert.equal(await js('campo.value'), 'Hoy subo peso #gym');
+    assert.equal(await js("document.querySelector('#ultima .repetir')"), null, 'ya está copiado: no se ofrece otra vez');
+    await tocar('Deshacer', '#mensaje');
+    assert.equal(await js('campo.value'), '#gym');
+    await js("campo.value = ''; campo.dispatchEvent(new Event('input'))");
+  });
   await paso('importar pegando: fechas mes/día, vista previa y sin duplicados', async () => {
     const chat = readFileSync(join(RAIZ, 'pruebas/ejemplos/android-mes-dia.txt'), 'utf8');
     await ir('#/importar');
@@ -171,6 +181,8 @@ try {
     await escribir('caminando #refle');
     assert.equal(await js("document.querySelectorAll('.nota').length"), 1);
     assert.equal(await js('document.activeElement.id'), 'buscar');
+    assert.deepEqual(await js("[...CSS.highlights.get('busqueda')].map(String)"), ['Caminando']);
+    await foto('13-busqueda');
     await ir('#/notas?etiqueta=gym');
     assert.equal(await js("document.querySelectorAll('.nota').length"), 3);
     await foto('4-notas');
@@ -208,6 +220,7 @@ try {
     assert.match(t, /Dejaste 4 notas\. Lo que más volvió fue #gym/);
     assert.match(t, /Siguen abiertas \(3\)/);
     assert.match(t, /Pensabas esto hace 1 año/);
+    await esperar(5000); // que el aviso anterior no tape la captura
     await foto('7-domingo');
     await js('scrollTo(0, 900)');
     await foto('8-domingo-abajo');
@@ -215,11 +228,53 @@ try {
   await paso('papelera: mover, recuperar', async () => {
     const id = await js(`(${base}).then(x => x.find(n => n.texto.includes('<img')).id)`);
     await ir(`#/nota/${id}`);
-    await tocar('Mover a la papelera');
+    await tocar('Papelera', '#vista');
     await hasta(`(${base}).then(x => x.some(n => n.borrada))`);
     await ir('#/papelera');
     await tocar('Recuperar', '#vista');
     await hasta(`(${base}).then(x => !x.some(n => n.borrada))`);
+  });
+  await paso('una nota con día vuelve a Escribir, y se resuelve o se aplaza con un toque', async () => {
+    await ir('#/');
+    await tocar('Vuelve', '#sugerencias');
+    await hasta("!!document.querySelector('dialog[open]')");
+    await foto('14-elegir-dia');
+    await tocar('Mañana', 'dialog');
+    await hasta(`!!${boton('Vuelve mañana', '#sugerencias')}`);
+    await escribir('Llamar al banco');
+    await cdp('Page.reload'); // el día elegido también es parte del borrador
+    await hasta(`campo.value === 'Llamar al banco' && !!${boton('Vuelve mañana', '#sugerencias')}`);
+    await js("document.getElementById('guardar').click()");
+    await hasta("document.getElementById('mensaje').innerText.includes('Guardada. Vuelve mañana')");
+    const [n] = await js(`(${base}).then(x => x.filter(n => n.texto === 'Llamar al banco'))`);
+    assert.equal(n.estado, 'retomar');
+    assert.equal(await js("document.getElementById('vuelven').hidden"), true, 'todavía no es el día');
+    assert.ok(await js(`!!${boton('Vuelve', '#sugerencias')} && !${boton('Vuelve mañana', '#sugerencias')}`), 'el día no se queda pegado');
+    // Pasan los días: una vence hoy y otra venció anteayer.
+    await js(`(async () => { const a = await import('./js/almacen.js'); const { crearNota } = await import('./js/notas.js'); const { claveDia, sumarDias } = await import('./js/fechas.js');
+      await a.cambiar('${n.id}', { vuelve: claveDia(Date.now()) });
+      await a.guardar(crearNota('- [ ] Pagar el recibo\\n- [ ] Guardar el comprobante', { vuelve: claveDia(sumarDias(Date.now(), -2)), estado: 'retomar' })); })()`);
+    await hasta("document.querySelectorAll('#vuelven li').length === 2");
+    assert.match(await js("document.getElementById('vuelven').innerText"), /Vuelven hoy \(2\)[\s\S]*Pagar el recibo[\s\S]*Te espera desde hace 2 días[\s\S]*Llamar al banco/);
+    await esperar(4200);
+    await foto('15-vuelven');
+    await js("document.querySelector('#vuelven .listo').click()");
+    await hasta("document.querySelectorAll('#vuelven li').length === 1");
+    await tocar('Deshacer', '#mensaje');
+    await hasta("document.querySelectorAll('#vuelven li').length === 2");
+    await js("document.querySelectorAll('#vuelven .boton-icono')[0].click()");
+    await tocar('En una semana', 'dialog');
+    await hasta("document.querySelectorAll('#vuelven li').length === 1");
+    await ir('#/notas?tipo=vuelve');
+    assert.match(await js(visible), /Hoy[\s\S]*Llamar al banco[\s\S]*Pagar el recibo/);
+    assert.ok(await js("(b => b.left >= 0 && b.right <= innerWidth)(document.querySelector('[data-filtro=\"c:vuelve\"]').getBoundingClientRect())"), 'el filtro puesto se ve');
+    await foto('16-agenda');
+    await ir(`#/nota/${n.id}`);
+    assert.match(await js(visible), /Vuelve hoy/);
+    await tocar('Vuelve', '#vista .herramientas');
+    await tocar('Que no vuelva', 'dialog');
+    await hasta(`(${base}).then(x => x.find(n => n.texto === 'Llamar al banco').vuelve === null)`);
+    await js(`(${base}).then(async x => (await import('./js/almacen.js')).eliminar(x.filter(n => /banco|recibo/.test(n.texto)).map(n => n.id)))`);
   });
   } else if (PARTE === 'entorno') {
   await js(`(async () => { const a = await import('./js/almacen.js'); const { crearNota } = await import('./js/notas.js');
@@ -278,9 +333,11 @@ try {
     assert.ok(ms < 100);
   });
   await paso('nada se sale del ancho; con el teclado abierto se ve Guardar', async () => {
+    const nota = await js(`(${base}).then(x => '#/nota/' + x[0].id)`);
+    await js(`(${base}).then(async x => { const { claveDia } = await import('./js/fechas.js'); await (await import('./js/almacen.js')).cambiar(x[0].id, { vuelve: claveDia(Date.now()) }); })`);
     for (const [ancho, alto] of [[320, 640], [412, 915], [1280, 800]]) {
       await pantalla(ancho, alto, ancho < 900);
-      for (const r of ['#/', '#/notas', '#/domingo', '#/mas', '#/importar', '#/exportar', '#/ordenar']) {
+      for (const r of ['#/', '#/notas', '#/domingo', '#/mas', '#/importar', '#/exportar', '#/ordenar', nota]) {
         await ir(r);
         assert.doesNotMatch(await js(visible), /\b(false|null|undefined|NaN)\b/, r);
         assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), `${r} a ${ancho}px`);
@@ -332,13 +389,18 @@ try {
     await hasta(`(${base}).then(x => x.length === 1 && x[0].adjuntos.length === 1 && x[0].texto === '')`);
     assert.equal(await js("document.querySelectorAll('#adjuntos-borrador img').length"), 0);
   });
-  await paso('Deshacer devuelve también la foto', async () => {
+  await paso('Deshacer devuelve también la foto, y un borrador con texto y foto sobrevive entero', async () => {
     await tocar('Deshacer', '#mensaje');
     await hasta("document.querySelector('#adjuntos-borrador img')?.naturalWidth === 480");
     await js('campo.focus()');
     await escribir('La luz de esta tarde #reflexion');
+    for (let i = 0; i < 2; i++) {
+      await cdp('Page.reload');
+      await esperar(300);
+      await hasta("campo.value === 'La luz de esta tarde #reflexion' && document.querySelector('#adjuntos-borrador img')?.naturalWidth === 480", 'texto y foto tras cerrar');
+    }
     await js("document.getElementById('guardar').click()");
-    await hasta(`(${base}).then(x => x.length === 1 && x[0].texto.startsWith('La luz'))`);
+    await hasta(`(${base}).then(x => x.length === 1 && x[0].texto.startsWith('La luz') && x[0].adjuntos.length === 1)`);
   });
   await paso('guardar mientras se graba incluye la nota de voz, y suena', async () => {
     await js("document.getElementById('voz').click()");
@@ -349,8 +411,15 @@ try {
     await hasta(`(${base}).then(x => x.some(n => n.adjuntos[0]?.tipo === 'audio' && n.adjuntos[0].duracion > 1))`);
     await ir('#/notas?tipo=audio');
     await hasta("document.querySelector('.nota audio')?.src.startsWith('blob:')");
-    await js("document.querySelector('.nota audio').play()");
+    await js("document.querySelector('.nota .sonar').click()");
     await hasta("Number.isFinite(document.querySelector('.nota audio').duration) && document.querySelector('.nota audio').currentTime > 0", 'audio en marcha');
+    await js("document.querySelector('.nota .ritmo').click()");
+    assert.equal(await js("document.querySelector('.nota audio').playbackRate"), 1.5);
+    await hasta("document.querySelector('.nota audio').paused && Number(document.querySelector('.nota .voz input').value) === 0", 'al terminar vuelve al comienzo');
+    await js("document.querySelector('.nota .sonar').click()");
+    await hasta("document.querySelector('.nota audio').currentTime > 0.2", 'se puede volver a escuchar');
+    await js("document.querySelector('.nota .sonar').click()");
+    assert.equal(await js("document.querySelector('.nota audio').paused"), true);
   });
   await paso('lista de pendientes: se arma, continúa con Intro y se marca con un toque', async () => {
     await ir('#/');
@@ -369,10 +438,15 @@ try {
   await paso('fijar, añadir y quitar fotos en una nota abierta', async () => {
     const id = await js(`(${base}).then(x => x.find(n => n.texto.startsWith('La luz')).id)`);
     await ir(`#/nota/${id}`);
-    await tocar('Fijar arriba');
+    await tocar('Fijar', '#vista');
     await pegarFoto();
     await hasta(`(${base}).then(x => x.some(n => n.fijada && n.adjuntos.length === 2))`);
     await hasta("document.querySelectorAll('#vista .foto img').length === 2");
+    await js("document.querySelectorAll('#vista .abrir-foto')[1].click()");
+    await hasta("document.querySelector('.visor .acciones').innerText.includes('2 de 2') && document.querySelectorAll('.visor img').length === 2");
+    await js("document.querySelector('.carrete').scrollTo({ left: 0, behavior: 'instant' })");
+    await hasta("document.querySelector('.visor .acciones').innerText.includes('1 de 2')", 'deslizar pasa a la otra foto');
+    await js("document.querySelector('dialog.visor').close()");
     await js("document.querySelector('#vista .quitar').click()");
     await hasta(`(${base}).then(x => x.some(n => n.adjuntos.length === 1 && n.fijada))`);
     await foto('22-nota-foto');

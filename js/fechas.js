@@ -36,6 +36,41 @@ export function haceUnMes(ts) {
   return d.getTime();
 }
 
+/** Mismo día del mes siguiente; si no existe (31 de enero), el último de ese mes. */
+export function enUnMes(ts) {
+  const d = new Date(ts);
+  const dia = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + 1);
+  d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return d.getTime();
+}
+
+/** Días que se ofrecen para que una nota vuelva, sin repetir ninguno. */
+export function opcionesVuelta(ahora) {
+  const domingo = sumarDias(inicioSemana(ahora), 6);
+  const manana = claveDia(sumarDias(ahora, 1));
+  // Si el domingo es hoy o mañana, se ofrece el siguiente.
+  const cerca = claveDia(domingo) > manana;
+  const vistos = new Set();
+  return [
+    ['Mañana', manana],
+    [cerca ? 'El domingo' : 'El otro domingo', claveDia(cerca ? domingo : sumarDias(domingo, 7))],
+    ['En una semana', claveDia(sumarDias(ahora, 7))],
+    ['En un mes', claveDia(enUnMes(ahora))],
+  ].filter(([, dia]) => !vistos.has(dia) && vistos.add(dia)).map(([texto, dia]) => ({ texto, dia }));
+}
+
+/** «hoy», «mañana», «el domingo» o «el 24 de enero», para decir cuándo vuelve una nota. */
+export function cuandoVuelve(dia, ahora = Date.now()) {
+  const hoy = claveDia(ahora);
+  if (dia <= hoy) return 'hoy';
+  if (dia === claveDia(sumarDias(ahora, 1))) return 'mañana';
+  const d = new Date(desdeClave(dia));
+  if (dia < claveDia(sumarDias(ahora, 7))) return `el ${DIAS[d.getDay()]}`;
+  return `el ${d.getDate()} de ${MESES[d.getMonth()]}${d.getFullYear() === new Date(ahora).getFullYear() ? '' : ` de ${d.getFullYear()}`}`;
+}
+
 export const esDomingo = (ts) => new Date(ts).getDay() === 0;
 
 /** 2026-12-23 */
@@ -65,10 +100,21 @@ export function nombreDia(ts, ahora = Date.now()) {
   const dia = inicioDia(ts);
   if (dia === hoy) return 'Hoy';
   if (dia === sumarDias(hoy, -1)) return 'Ayer';
-  const base = `${d.getDate()} de ${MESES[d.getMonth()]}`;
-  return d.getFullYear() === new Date(ahora).getFullYear()
-    ? `${DIAS[d.getDay()]} ${base}`
-    : `${base} de ${d.getFullYear()}`;
+  if (dia === sumarDias(hoy, 1)) return 'Mañana';
+  return d.getFullYear() === new Date(ahora).getFullYear() ? diaYFecha(ts)
+    : `${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+}
+
+/** «viernes 25 dic», donde hay poco espacio */
+export function fechaBreve(ts) {
+  const d = new Date(ts);
+  return `${DIAS[d.getDay()]} ${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}`;
+}
+
+/** «viernes 25 de diciembre» */
+function diaYFecha(ts) {
+  const d = new Date(ts);
+  return `${DIAS[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`;
 }
 
 /** «21 al 27 de diciembre» o «28 de diciembre al 3 de enero» */

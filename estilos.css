@@ -49,6 +49,7 @@ button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--farol); outline-offset: 2px; }
 svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .nota-suave { color: var(--suave); font-size: .92rem; }
+.cuando { color: var(--lila); font-weight: 600; font-size: .92rem; }
 
 /* Estructura */
 #contenido { max-width: 680px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px calc(var(--nav) + 28px + env(safe-area-inset-bottom)); }
@@ -87,7 +88,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .boton-redondo[aria-pressed="true"] { background: var(--peligro); border-color: var(--peligro); color: var(--fondo); }
 .continuacion { display: flex; align-items: start; gap: 8px; padding-left: 12px; border-left: 3px solid var(--farol); color: var(--suave); }
 .continuacion p { flex: 1; font-family: var(--voz); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.ultima { display: block; width: 100%; text-align: left; border: 0; border-left: 3px solid var(--linea); background: none; padding: 0 0 0 12px; color: var(--suave); }
+.caja-ultima { display: flex; align-items: center; gap: 12px; }
+.boton.repetir { flex: none; min-height: 44px; padding-inline: 14px; }
+.boton.repetir svg { width: 20px; height: 20px; }
+.ultima { display: block; flex: 1; min-width: 0; text-align: left; border: 0; border-left: 3px solid var(--linea); background: none; padding: 0 0 0 12px; color: var(--suave); }
 .ultima strong { font-weight: 600; font-size: .88rem; }
 .ultima span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--voz); color: var(--texto); white-space: pre-line; }
 
@@ -101,8 +105,17 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .falta { display: grid; place-items: center; min-height: 104px; padding: 10px; color: var(--suave); font-size: .85rem; }
 .quitar { position: absolute; top: -6px; right: -6px; width: 34px; height: 34px; padding: 0; border: 2px solid var(--fondo); border-radius: 50%; background: var(--texto); color: var(--fondo); font-size: 1.15rem; line-height: 1; }
 .con-quitar { padding-right: 12px; }
-.voz { display: flex; align-items: center; gap: 10px; }
-.voz audio { flex: 1; min-width: 0; height: 44px; }
+.voz { display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 4px; border-radius: 26px; background: var(--superficie); }
+.sonar { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--texto); color: var(--fondo); }
+.sonar svg { width: 24px; height: 24px; fill: currentColor; stroke-width: 2.6; }
+.voz input { flex: 1; min-width: 40px; height: 44px; margin: 0; appearance: none; background: none; }
+.voz input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--farol) var(--avance, 0%), var(--linea) 0); }
+.voz input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--farol); }
+.voz input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--linea); }
+.voz input::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--farol); }
+.voz input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--farol); }
+.tiempo { color: var(--suave); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.ritmo { flex: none; min-width: 46px; height: 44px; padding: 0; border: 0; background: none; font-size: .92rem; font-weight: 650; }
 .grabando { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .grabando .boton { margin-left: auto; }
 .luz { width: 11px; height: 11px; border-radius: 50%; background: var(--peligro); animation: latido 1.4s ease-in-out infinite; }
@@ -114,15 +127,22 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .tarea label, label.tarea { cursor: pointer; }
 .tarea > label { display: grid; place-items: center; width: 34px; min-height: 34px; margin-left: -6px; flex: none; }
 label.tarea { align-items: center; gap: 10px; min-height: 44px; font-family: var(--voz); }
-.tarea input { width: 20px; height: 20px; margin: 0; accent-color: var(--farol); flex: none; }
+.tarea input, .opcion input {
+  appearance: none; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin: 0;
+  border: 2px solid var(--suave); border-radius: 7px; background: none; cursor: pointer;
+}
+.tarea input:checked, .opcion input:checked { border-color: var(--farol); background: var(--farol); }
+.tarea input:checked::after, .opcion input:checked::after { content: ""; width: 5px; height: 10px; margin-top: -3px; border: solid var(--sobre-farol); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 .tarea > span { padding-top: 4px; }
 label.tarea > span { padding: 0; }
 .tarea.hecha > span { color: var(--suave); text-decoration: line-through; }
 .casilla { width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 4px; }
 dialog.visor { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0 0 calc(12px + env(safe-area-inset-bottom)); border: 0; border-radius: 0; background: #06100f; color: #e8eee9; }
 dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
-.visor img { width: 100%; height: 100%; object-fit: contain; }
-.visor .acciones { justify-content: center; }
+.carrete { display: flex; overflow-x: auto; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; outline: 0; }
+.carrete > div { flex: 0 0 100%; height: 100%; min-height: 0; scroll-snap-align: center; scroll-snap-stop: always; display: grid; place-items: center; overflow: hidden; }
+.visor img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.visor .acciones { align-items: center; justify-content: center; padding-top: 12px; }
 .visor .boton { border-color: #4b6a70; }
 
 /* Etiquetas */
@@ -136,6 +156,8 @@ dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .etiqueta small { color: var(--suave); font-size: .82rem; }
 .etiqueta[aria-pressed="true"], .etiqueta.activa { background: var(--texto); color: var(--fondo); }
 .etiqueta[aria-pressed="true"] small, .etiqueta.activa small { color: inherit; }
+.etiqueta svg { width: 18px; height: 18px; margin-left: -2px; }
+::highlight(busqueda) { background: var(--farol); color: var(--sobre-farol); }
 .en-texto { color: var(--farol); text-decoration: none; }
 .en-texto:hover { text-decoration: underline; }
 
@@ -150,15 +172,31 @@ dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .camino .dias a { text-decoration: none; padding: 4px 0; border-radius: 8px; }
 .camino .dias .hoy { color: var(--texto); font-weight: 700; }
 
+/* Lo que vuelve hoy. El lila es el color de «Para retomar». */
+.vuelven { border-left: 3px solid var(--lila); padding-left: 12px; }
+.vuelven h2 { font-size: .92rem; font-weight: 600; }
+.vuelven h2 a { display: block; padding: 2px 0; color: var(--lila); text-decoration: none; }
+.vuelven li { display: flex; align-items: center; gap: 4px; }
+.vuelven li > a { flex: 1; min-width: 0; padding: 6px 0; text-decoration: none; }
+.vuelven li span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 1.06rem/1.4 var(--voz); white-space: pre-line; }
+.vuelven small { color: var(--suave); font-size: .85rem; }
+.vuelven .listo { color: var(--musgo); }
+.dias-vuelta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dias-vuelta button { min-height: 62px; padding: 8px 14px; border: 1px solid var(--linea); border-radius: 14px; background: none; text-align: left; display: grid; align-content: center; font-weight: 600; }
+.dias-vuelta button[aria-pressed="true"] { border-color: var(--lila); box-shadow: inset 0 0 0 1px var(--lila); }
+.dias-vuelta small { color: var(--suave); font-weight: 400; font-size: .85rem; }
+
 /* Notas */
 .nota { padding: 14px 0; border-bottom: 1px solid var(--linea); display: grid; grid-template-columns: 1fr 44px; gap: 2px 8px; }
 .nota .contenido { display: grid; gap: 10px; min-width: 0; }
 .nota .cuerpo { font: 1.06rem/1.55 var(--voz); white-space: pre-wrap; cursor: pointer; }
 .nota .cuerpo.larga { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
 .nota .pie { grid-column: 1; color: var(--suave); font-size: .86rem; display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; }
-.nota .pie a { padding: 6px 0; color: var(--suave); }
+.nota .pie a { padding: 6px 0; color: var(--suave); text-decoration: none; }
+.nota .pie .cuando { font-size: inherit; }
 .nota.resuelta .cuerpo { color: var(--suave); }
 .lista h2 { padding-top: 22px; color: var(--suave); font-size: .95rem; font-weight: 600; }
+.lista h2:first-child { padding-top: 6px; }
 .lista h2::first-letter { text-transform: uppercase; }
 
 /* Estado: círculo vacío, medio o lleno. La forma basta, sin depender del color. */
@@ -175,20 +213,35 @@ dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .boton.principal { border-color: var(--farol); background: var(--farol); color: var(--sobre-farol); font-weight: 650; }
 .boton.peligro { color: var(--peligro); }
 .boton.texto { border-color: transparent; padding-inline: 8px; color: var(--suave); }
+.boton.texto.peligro { color: var(--peligro); }
+.boton.ancho { flex: 1; min-height: 50px; }
+.boton-icono { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; color: var(--texto); }
+.boton-icono svg { width: 24px; height: 24px; }
+.boton-icono.al-borde { margin-left: -12px; }
+.herramientas { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.herramientas button { min-height: 60px; padding: 4px 0; border: 0; border-radius: 14px; background: none; color: var(--suave); font-size: .82rem; display: grid; justify-items: center; align-content: center; gap: 4px; }
+.herramientas svg { width: 24px; height: 24px; }
+.herramientas button[aria-pressed="true"] { color: var(--texto); font-weight: 650; }
+.herramientas button[aria-pressed="true"] svg { color: var(--farol); }
+.herramientas .peligro { color: var(--peligro); }
 .boton:disabled { opacity: .5; cursor: default; }
 .acciones { display: flex; flex-wrap: wrap; gap: 10px; }
+.campo::placeholder, .hoja::placeholder { color: var(--suave); opacity: 1; }
+.hoja { width: 100%; min-height: 96px; padding: 0; border: 0; outline: 0; resize: none; field-sizing: content; background: none; caret-color: var(--farol); font: 1.25rem/1.55 var(--voz); }
+.tareas:empty, .vista > p:empty { display: none; }
 .campo { width: 100%; padding: 12px 14px; border: 1px solid var(--linea); border-radius: 14px; background: var(--superficie); }
 ::file-selector-button { min-height: 38px; margin-right: 12px; padding: 0 14px; border: 0; border-radius: 19px; background: var(--elevado); color: var(--texto); font: inherit; }
 textarea.campo { resize: vertical; min-height: 110px; }
 textarea.campo.voz { font: 1.15rem/1.55 var(--voz); field-sizing: content; }
-.buscador { position: sticky; z-index: 3; top: 0; background: var(--fondo); margin: -12px -16px 0; padding: 12px 16px 10px; display: grid; gap: 10px; }
+.buscador { position: sticky; z-index: 3; top: 0; background: var(--fondo); margin: -12px -16px -8px; padding: 12px 16px 8px; }
+.filtros { display: grid; gap: 8px; min-width: 0; }
+.filtros > * { min-width: 0; }
 .buscador input { min-height: 50px; border-radius: 25px; padding-inline: 20px; }
 .cabecera { display: flex; align-items: center; gap: 8px; }
 .cabecera h1 { flex: 1; }
 .campo-con-titulo { display: grid; gap: 6px; }
 .campo-con-titulo > span { font-weight: 600; }
-.opcion { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.opcion input { width: 22px; height: 22px; accent-color: var(--farol); flex: none; }
+.opcion { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 0; }
 
 /* La nota que reaparece: la única superficie destacada de la pantalla */
 .reencuentro { background: var(--superficie); border-radius: 4px 22px 22px 22px; padding: 18px; display: grid; gap: 12px; }
@@ -231,6 +284,7 @@ details .nota:last-child { border: 0; }
 #mensaje button { min-height: 40px; padding: 0 12px; border: 0; background: none; font-weight: 700; text-decoration: underline; }
 dialog { width: min(460px, calc(100vw - 32px)); padding: 22px; border: 1px solid var(--linea); border-radius: 22px; background: var(--superficie); color: var(--texto); }
 dialog[open] { display: grid; gap: 14px; }
+dialog:focus { outline: 0; }
 dialog::backdrop { background: rgb(4 14 17 / .7); }
 
 /* Con el teclado abierto queda poca altura: se guarda todo lo que no es escribir. */
@@ -242,6 +296,8 @@ dialog::backdrop { background: rgb(4 14 17 / .7); }
 }
 @media (max-height: 560px) and (max-width: 899px) {
   body.escribiendo #navegacion, body.escribiendo #camino-semana { display: none; }
+  /* De lo que vuelve queda solo el título, que lleva a la lista. */
+  body.escribiendo .vuelven ul { display: none; }
   body.escribiendo #campo { min-height: 96px; max-height: calc(100dvh - 160px); }
   body.escribiendo #mensaje { bottom: auto; top: 10px; }
 }

@@ -8,12 +8,14 @@ Un cuaderno de ideas para una sola persona. Abre con el cursor listo, guarda con
 
 - **Escribir.** Un toque guarda. El borrador se conserva aunque se cierre la app. En el computador, `Ctrl + Enter` guarda.
 - **Fotos.** Con el botón de imagen, pegando una copiada, arrastrándola en el computador o con «Compartir» desde la galería u otra app. Se reducen para ocupar poco y pierden los datos ocultos, como la ubicación.
-- **Notas de voz.** Se graban en el dispositivo, sin internet. Guardar mientras grabas incluye el audio. Mantén presionado el icono de la app para empezar grabando.
+- **Notas de voz.** Se graban en el dispositivo, sin internet, y se escuchan a 1×, 1,5× o 2×. Guardar mientras grabas incluye el audio. Mantén presionado el icono de la app para empezar grabando.
 - **Pendientes.** El botón Lista crea casillas (`- [ ]`, las mismas de Obsidian) que se marcan con un toque.
 - **Etiquetas dentro del texto.** `#spinoza #mesa`. Se sugieren mientras escribes. `#Reflexión` y `#reflexion` cuentan como la misma.
 - **Lo último en esa etiqueta.** Al escribir `#gym` aparece tu nota anterior de `#gym`; con `#spinoza`, tu última idea.
+- **Repetir.** Junto a «Lo último» hay un botón que copia esa nota en el borrador: cambias los pesos o la lista de mercado y guardas. Las casillas llegan sin marcar.
+- **Vuelve.** Elige un día y la nota te espera ese día arriba en Escribir, hasta que la marques lista o la dejes para otro. No hay notificaciones: aparece al abrir la app. En Notas, el filtro «Vuelven» las ordena por fecha.
 - **Estados.** Abierta (círculo vacío), Para retomar (medio) y Resuelta (lleno). Toca el círculo para cambiarlo.
-- **Buscar.** Palabras sin importar tildes, y `#etiqueta` aunque esté a medias. Filtros por estado, fotos, pendientes, voz y enlaces.
+- **Buscar.** Palabras sin importar tildes, y `#etiqueta` aunque esté a medias. Filtros por estado, fotos, pendientes, voz y enlaces. Lo que buscas sale resaltado.
 - **Continuar una idea.** Enlaza una nota nueva con la que le dio origen.
 - **Una idea vieja al día.** En Escribir reaparece algo que pensaste hace más de un mes.
 - **Domingo.** Notas por etiqueta, las que más se repiten, las que siguen abiertas y una vieja al azar.
@@ -93,6 +95,7 @@ HTML, CSS y JavaScript sin dependencias ni compilación.
 | `js/exportar.js`, `js/zip.js` | JSON, Markdown y ZIP |
 | `js/adjuntos.js`, `js/grabadora.js` | Fotos y notas de voz |
 | `js/tareas.js` | Pendientes |
+| `js/iconos.js`, `js/resaltar.js` | Iconos y resaltado de la búsqueda |
 | `js/bd.js`, `js/almacen.js` | IndexedDB y notas en memoria |
 | `js/vistas/` | Una pantalla por archivo |
 | `sw.js` | Modo sin conexión y «Compartir con» |

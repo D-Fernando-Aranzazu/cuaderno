@@ -4,6 +4,7 @@ import * as almacen from '../almacen.js';
 import { ajustes } from '../almacen.js';
 import { dibujarCamino } from '../camino.js';
 import { claveDia, desdeClave, inicioSemana, rangoSemana, sumarDias } from '../fechas.js';
+import { icono } from '../iconos.js';
 import { conEtiquetas, crearNota } from '../notas.js';
 import { diasDesde, notaVieja, resumenSemana } from '../resumen.js';
 import { avisar, filaNota, h, intentar } from '../ui.js';
@@ -80,9 +81,9 @@ export function vistaDomingo(raiz, parametros) {
   }
 
   raiz.replaceChildren(
-    h('div', { class: 'cabecera' }, h('h1', {}, `Del ${rangoSemana(inicio)}`)),
-    h('div', { class: 'acciones' }, h('a', { class: 'boton', href: enlace(-7) }, 'Semana anterior'),
-      inicio < actual && h('a', { class: 'boton', href: enlace(7) }, 'Semana siguiente')),
+    h('div', { class: 'cabecera' }, h('h1', {}, `Del ${rangoSemana(inicio)}`),
+      h('a', { class: 'boton-icono', href: enlace(-7), 'aria-label': 'Semana anterior', title: 'Semana anterior' }, icono('atras')),
+      inicio < actual && h('a', { class: 'boton-icono', href: enlace(7), 'aria-label': 'Semana siguiente', title: 'Semana siguiente' }, icono('adelante'))),
     resumen, h('div', { class: 'bloque' }, h('h2', {}, 'Para releer'), cajaVieja), cajaCierre, cajaCopia);
   pintar();
   return { pintar };

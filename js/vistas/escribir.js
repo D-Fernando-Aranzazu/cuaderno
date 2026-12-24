@@ -7,12 +7,13 @@ import { dibujarCamino } from '../camino.js';
 import { estado as estadoCarpeta, reactivar } from '../carpeta.js';
 import { hacerCopia } from '../copia.js';
 import { enCurso, extraer, sugerir, clave } from '../etiquetas.js';
-import { claveDia, esDomingo, haceCuanto, inicioSemana, rangoSemana, sumarDias } from '../fechas.js';
+import { claveDia, cuandoVuelve, desdeClave, esDomingo, haceCuanto, inicioSemana, rangoSemana, sumarDias } from '../fechas.js';
 import { grabar, puedeGrabar } from '../grabadora.js';
-import { crearNota, enBreve } from '../notas.js';
-import { notaVieja, reencuentro, resumenSemana, sinCopia, ultimaCon } from '../resumen.js';
-import { ponerTarea, seguirLista } from '../tareas.js';
-import { avisar, cuerpoNota, h, intentar } from '../ui.js';
+import { icono } from '../iconos.js';
+import { conEtiquetas, crearNota, enBreve } from '../notas.js';
+import { notaVieja, reencuentro, resumenSemana, sinCopia, ultimaCon, vuelvenHoy } from '../resumen.js';
+import { desmarcar, ponerTarea, seguirLista } from '../tareas.js';
+import { avisar, cuerpoNota, elegirDia, h, intentar, programar } from '../ui.js';
 import { crearDictado, hayVoz, vozAceptada } from '../voz.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,6 +35,7 @@ const PREGUNTAS = [
 ];
 
 let continua = null; // id de la nota que se está continuando
+let vuelve = null; // día en que debe volver lo que se está escribiendo
 let guardando = false;
 let adjuntos = []; // fotos y audios del borrador; ya están en el disco
 let adjuntando = Promise.resolve(); // las fotos se preparan en fila y «Guardar» las espera
@@ -44,6 +46,7 @@ let grabacion = null;
 function guardarBorrador() {
   ajustes.poner('borrador', campo.value || null);
   ajustes.poner('borrador-continua', continua);
+  ajustes.poner('borrador-vuelve', vuelve);
   ajustes.poner('borrador-adjuntos', adjuntos.length ? JSON.stringify(adjuntos) : null);
 }
 
@@ -165,7 +168,15 @@ function pintarSugerencias() {
     onpointerdown: (ev) => ev.preventDefault(),
     onclick: () => { ponerTexto(ponerTarea(campo.value, campo.selectionStart)); campo.focus(); alEscribir(); },
   }, h('span', { class: 'casilla' }), 'Lista');
-  $('sugerencias').replaceChildren(...(parcial ? [] : [tarea]), ...lista.map((e) => h('button', {
+  const cuando = h('button', {
+    type: 'button', class: 'etiqueta', 'aria-pressed': String(Boolean(vuelve)), 'aria-label': vuelve ? `Vuelve ${cuandoVuelve(vuelve)}. Cambiar el día` : 'Elegir qué día vuelve esta nota',
+    onclick: async () => {
+      const dia = await elegirDia(vuelve);
+      if (dia !== null) { vuelve = dia || null; guardarBorrador(); pintarSugerencias(); }
+      campo.focus();
+    },
+  }, icono('vuelve'), vuelve ? `Vuelve ${cuandoVuelve(vuelve)}` : 'Vuelve');
+  $('sugerencias').replaceChildren(...(parcial ? [] : [tarea, cuando]), ...lista.map((e) => h('button', {
     type: 'button', class: 'etiqueta',
     onpointerdown: (ev) => ev.preventDefault(), // no cierra el teclado
     onclick: () => ponerEtiqueta(e.etiqueta),
@@ -187,9 +198,25 @@ function pintarUltima() {
   const caja = $('ultima');
   caja.hidden = !hallada || (parcial && parcial.parcial === '');
   if (!hallada) { caja.replaceChildren(); return; }
+  const { e, n } = hallada;
+  const base = desmarcar(n.texto);
+  const previo = campo.value;
+  // Con solo la etiqueta escrita, la nota anterior ocupa su lugar; si hay más texto, va debajo.
+  const soloEtiquetas = !previo.replace(/#[\p{L}\p{M}\p{N}_/-]+/gu, '').trim();
   caja.replaceChildren(h('button', {
-    type: 'button', class: 'ultima', onclick: () => { location.hash = `#/nota/${encodeURIComponent(hallada.n.id)}`; },
-  }, h('strong', {}, `Lo último en #${hallada.e}, ${haceCuanto(hallada.n.creada)}`), h('span', {}, enBreve(hallada.n))));
+    type: 'button', class: 'ultima', onclick: () => { location.hash = `#/nota/${encodeURIComponent(n.id)}`; },
+  }, h('strong', {}, `Lo último en #${e}, ${haceCuanto(n.creada)}`), h('span', {}, enBreve(n))),
+  n.texto && !previo.includes(base) ? h('button', {
+    type: 'button', class: 'boton repetir', 'aria-label': `Repetir lo último en #${e}`,
+    onpointerdown: (ev) => ev.preventDefault(),
+    onclick: () => {
+      const texto = soloEtiquetas ? conEtiquetas(base, extraer(previo)) : `${previo.trimEnd()}\n${base}`;
+      ponerTexto({ texto, cursor: texto.length });
+      campo.focus();
+      alEscribir();
+      avisar('Copiado: cambia lo que varíe', { texto: 'Deshacer', accion: () => { ponerTexto({ texto: previo, cursor: previo.length }); campo.focus(); alEscribir(); } });
+    },
+  }, icono('repetir'), 'Repetir') : '');
 }
 
 function alEscribir() {
@@ -212,19 +239,20 @@ const guardar = intentar(async () => {
     // Una tarea vacía al final es solo el resto de haber pulsado Intro.
     const texto = campo.value.replace(/(^|\n)[-*] \[ \]\s*$/, '').trim();
     if (!texto && !adjuntos.length) { campo.focus(); return; }
-    const nota = crearNota(texto, { continua, adjuntos });
+    const nota = crearNota(texto, { continua, adjuntos, vuelve, ...(vuelve ? { estado: 'retomar' } : {}) });
     const antes = campo.value;
     await almacen.guardar(nota);
     // Si se alcanzó a escribir algo más mientras se guardaba, eso se queda en el campo.
     campo.value = campo.value.startsWith(antes) ? campo.value.slice(antes.length).trimStart() : campo.value;
     continua = null;
+    vuelve = null;
     adjuntos = adjuntos.filter((a) => !nota.adjuntos.includes(a)); // pudo llegar otra foto entretanto
     alEscribir();
     pintarAdjuntos();
     pintarContinuacion();
     pintarCamino(true);
     navigator.vibrate?.(12);
-    avisar('Guardada', {
+    avisar(nota.vuelve ? `Guardada. Vuelve ${cuandoVuelve(nota.vuelve)}` : 'Guardada', {
       texto: 'Deshacer',
       accion: intentar(async () => {
         await almacen.eliminar([nota.id], { conservarArchivos: true });
@@ -232,6 +260,7 @@ const guardar = intentar(async () => {
         pintarAdjuntos();
         campo.value = campo.value ? `${nota.texto}\n${campo.value}` : nota.texto;
         continua = nota.continua;
+        vuelve = nota.vuelve;
         alEscribir();
         pintarContinuacion();
         campo.focus();
@@ -315,6 +344,27 @@ function pintarReencuentro() {
   } else caja.replaceChildren();
 }
 
+/** Lo que se dejó para hoy: lo primero que se ve al abrir, sin quitarle el cursor al campo. */
+function pintarVuelven() {
+  const ahora = Date.now();
+  const lista = vuelvenHoy(almacen.vivas(), ahora);
+  const caja = $('vuelven');
+  caja.hidden = !lista.length;
+  caja.replaceChildren(...(lista.length ? [
+    h('h2', {}, h('a', { href: '#/notas?tipo=vuelve' }, lista.length > 1 ? `Vuelven hoy (${lista.length})` : 'Vuelve hoy')),
+    h('ul', {}, lista.slice(0, 3).map((n) => h('li', {},
+      h('a', { href: `#/nota/${encodeURIComponent(n.id)}` }, h('span', {}, enBreve(n)),
+        n.vuelve < claveDia(ahora) && h('small', {}, `Te espera desde ${haceCuanto(desdeClave(n.vuelve))}`)),
+      h('button', { type: 'button', class: 'boton-icono', title: 'Otro día', 'aria-label': 'Dejar para otro día', onclick: intentar(() => programar(n.id)) }, icono('vuelve')),
+      h('button', {
+        type: 'button', class: 'boton-icono listo', title: 'Listo', 'aria-label': 'Listo: marcar como resuelta',
+        onclick: intentar(async () => {
+          await almacen.cambiar(n.id, { estado: 'resuelta' });
+          avisar('Resuelta', { texto: 'Deshacer', accion: intentar(() => almacen.cambiar(n.id, { estado: n.estado })) });
+        }),
+      }, icono('listo')))))] : []));
+}
+
 function pintarAvisoCopia() {
   const caja = $('aviso-copia');
   const c = estadoCarpeta();
@@ -340,6 +390,7 @@ function pintarAvisoCopia() {
 export function pintar() {
   $('microfono').hidden = !(hayVoz && vozAceptada());
   pintarCamino();
+  pintarVuelven();
   pintarContinuacion();
   pintarSugerencias();
   pintarUltima();
@@ -354,9 +405,11 @@ export function iniciar() {
     campo.value = campo.value ? `${borrador}\n${campo.value}` : borrador;
     campo.setSelectionRange(campo.value.length, campo.value.length);
   }
-  if (campo.value) guardarBorrador();
+  // Primero se recupera todo el borrador y solo después se vuelve a guardar: al revés, se borraría.
   continua = ajustes.leer('borrador-continua');
+  vuelve = ajustes.leer('borrador-vuelve');
   adjuntos = almacen.adjuntosBorrador();
+  if (campo.value) guardarBorrador();
   pintarAdjuntos();
   campo.placeholder = PREGUNTAS[Math.floor(Date.now() / 86400000) % PREGUNTAS.length];
 

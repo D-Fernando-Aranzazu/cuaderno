@@ -1,5 +1,6 @@
 // Resumen del domingo y notas viejas que reaparecen. Solo cuentas, sin IA.
 import { clave, contar } from './etiquetas.js';
+import { porVolver } from './notas.js';
 import { claveDia, haceUnMes, inicioDia, inicioSemana, sumarDias } from './fechas.js';
 
 /** Todo lo que muestra la pantalla del domingo para la semana que contiene `ref`. */
@@ -64,6 +65,11 @@ export function reencuentro(notas, ahora, azar = Math.random) {
     ? aniversario[Math.floor(azar() * aniversario.length)]
     : notaVieja(notas, ahora, { azar });
 }
+
+/** Notas que hoy deben estar a la vista: las de hoy y las de días en que no se abrió la app. */
+export const vuelvenHoy = (notas, ahora) => notas
+  .filter((n) => porVolver(n) && n.vuelve <= claveDia(ahora))
+  .sort((a, b) => a.vuelve.localeCompare(b.vuelve) || a.creada - b.creada);
 
 /** Lo último que se anotó con una etiqueta (los pesos de #gym, la idea de #spinoza). */
 export function ultimaCon(notas, etiqueta) {

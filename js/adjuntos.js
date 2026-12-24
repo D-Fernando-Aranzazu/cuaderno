@@ -1,6 +1,7 @@
 // Fotos y notas de voz. Todo se queda en el dispositivo.
 import * as almacen from './almacen.js';
 import { nombreAdjunto } from './exportar.js';
+import { icono } from './iconos.js';
 import { h, avisar, descargar, intentar } from './ui.js';
 
 const LADO_MAXIMO = 2400; // se lee bien una captura de pantalla o una hoja
@@ -139,27 +140,98 @@ export function miniatura(ficha) {
   return img;
 }
 
-/** Foto a pantalla completa. */
-export const verFoto = intentar(async (ficha) => {
-  const a = await almacen.leerArchivo(ficha.id);
-  if (!a) { avisar('Esta foto no está en el dispositivo. Restaura una copia completa.'); return; }
-  const url = URL.createObjectURL(a.blob);
-  const d = h('dialog', { class: 'visor', 'aria-label': 'Foto' },
-    h('img', { src: url, alt: 'Foto a tamaño completo', onclick: () => d.close() }),
+/** Fotos a pantalla completa. Si la nota tiene varias, se pasa de una a otra deslizando. */
+export const verFoto = intentar(async (ficha, fichas = [ficha]) => {
+  if (!await almacen.leerArchivo(ficha.id)) { avisar('Esta foto no está en el dispositivo. Restaura una copia completa.'); return; }
+  let actual = fichas.indexOf(ficha);
+  const urls = [];
+  const cuenta = h('span', { role: 'status' });
+  const hojas = fichas.map(() => h('div', { onclick: () => d.close() }));
+  const carrete = h('div', { class: 'carrete', tabindex: '0' }, hojas);
+  // Cada foto grande se carga al acercarse, para no llenar la memoria.
+  const cargarFoto = async (i) => {
+    if (!hojas[i] || urls[i]) return;
+    urls[i] = 'pedida';
+    const a = await almacen.leerArchivo(fichas[i].id);
+    if (!d.isConnected) return;
+    if (!a) { hojas[i].append(h('span', { class: 'falta' }, 'Esta foto no venía en la copia')); return; }
+    urls[i] = URL.createObjectURL(a.blob);
+    hojas[i].append(h('img', { src: urls[i], alt: 'Foto a tamaño completo' }));
+  };
+  const mostrar = (i) => {
+    actual = i;
+    cuenta.hidden = fichas.length < 2;
+    cuenta.textContent = fichas.length > 1 ? `${i + 1} de ${fichas.length}` : '';
+    [i, i + 1, i - 1].forEach((x) => cargarFoto(x).catch(console.error));
+  };
+  carrete.addEventListener('scroll', () => {
+    const i = Math.round(carrete.scrollLeft / carrete.clientWidth);
+    if (i !== actual && fichas[i]) mostrar(i);
+  });
+  const d = h('dialog', { class: 'visor', 'aria-label': 'Foto' }, carrete,
     h('div', { class: 'acciones' },
-      h('button', { type: 'button', class: 'boton', onclick: () => d.close() }, 'Cerrar'),
-      h('button', { type: 'button', class: 'boton', onclick: () => descargar(nombreAdjunto(ficha), a.blob, a.blob.type) }, 'Descargar')));
-  d.addEventListener('close', () => { d.remove(); URL.revokeObjectURL(url); });
+      h('button', { type: 'button', class: 'boton', onclick: () => d.close() }, 'Cerrar'), cuenta,
+      h('button', { type: 'button', class: 'boton', onclick: () => compartir({ texto: '', adjuntos: [fichas[actual]] }) }, 'Enviar'),
+      h('button', { type: 'button', class: 'boton', onclick: intentar(async () => {
+        const a = await almacen.leerArchivo(fichas[actual].id);
+        if (a) descargar(nombreAdjunto(fichas[actual]), a.blob, a.blob.type);
+      }) }, 'Descargar')));
+  d.addEventListener('close', () => { d.remove(); urls.forEach((u) => u.startsWith('blob:') && URL.revokeObjectURL(u)); });
   document.body.append(d);
   d.showModal();
+  carrete.scrollLeft = actual * carrete.clientWidth;
+  mostrar(actual);
 });
 
 export const minutos = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const audios = new Map(); // id -> dirección, para no crear una nueva al redibujar
+const RITMOS = [1, 1.5, 2];
+let sonando = null; // solo suena un audio a la vez
+
 function reproductor(ficha) {
-  const audio = h('audio', { controls: true, preload: 'none' });
-  const caja = h('div', { class: 'voz' }, audio, ficha.duracion && h('span', { class: 'nota-suave' }, minutos(ficha.duracion)));
+  const audio = h('audio', { preload: 'none' });
+  let desde = 0; // adonde se movió la barra antes de conocer la duración
+  const largo = () => (Number.isFinite(audio.duration) ? audio.duration : ficha.duracion ?? 0);
+  const boton = h('button', { type: 'button', class: 'sonar', onclick: intentar(async () => {
+    if (!audio.paused) { audio.pause(); return; }
+    try { await audio.play(); } catch (e) { if (e.name !== 'AbortError') throw new Error('No pude reproducir este audio.'); }
+  }) });
+  const barra = h('input', { type: 'range', min: 0, step: 'any', 'aria-label': 'Avance del audio', oninput: () => { desde = Number(barra.value); audio.currentTime = desde; } });
+  const tiempo = h('span', { class: 'tiempo' });
+  const ritmo = h('button', { type: 'button', class: 'ritmo', onclick: () => {
+    const r = RITMOS[(RITMOS.indexOf(audio.playbackRate) + 1) % RITMOS.length];
+    almacen.ajustes.poner('ritmo', String(r));
+    ponerRitmo(r);
+  } });
+  function ponerRitmo(r) {
+    audio.defaultPlaybackRate = r;
+    audio.playbackRate = r;
+    ritmo.textContent = `${String(r).replace('.', ',')}×`;
+    ritmo.setAttribute('aria-label', `Velocidad ${ritmo.textContent}`);
+  }
+  function pintar() {
+    boton.replaceChildren(icono(audio.paused ? 'sonar' : 'pausa'));
+    boton.setAttribute('aria-label', audio.paused ? 'Escuchar' : 'Pausar');
+    // Mientras Chrome calcula la duración salta al final: ese salto no se muestra.
+    if (audio.readyState && !Number.isFinite(audio.duration)) return;
+    barra.max = largo() || 1;
+    barra.value = audio.currentTime;
+    barra.style.setProperty('--avance', `${(100 * audio.currentTime) / (largo() || 1)}%`);
+    tiempo.textContent = audio.currentTime || !largo() ? minutos(audio.currentTime) : minutos(largo());
+  }
+  audio.addEventListener('play', () => {
+    if (sonando !== audio) sonando?.pause();
+    sonando = audio;
+    // Al reproducir se toma la velocidad que se haya elegido en otro audio.
+    ponerRitmo(Number(almacen.ajustes.leer('ritmo', 1)));
+  });
+  audio.addEventListener('ended', () => { audio.currentTime = 0; });
+  ['play', 'pause', 'ended', 'timeupdate', 'durationchange', 'seeked'].forEach((e) => audio.addEventListener(e, pintar));
+  const guardado = Number(almacen.ajustes.leer('ritmo', 1));
+  ponerRitmo(RITMOS.includes(guardado) ? guardado : 1);
+  pintar();
+  const caja = h('div', { class: 'voz' }, audio, boton, barra, tiempo, ritmo);
   if (audios.has(ficha.id)) audio.src = audios.get(ficha.id);
   else almacen.leerArchivo(ficha.id).then((a) => {
     if (!a) { caja.replaceChildren(h('span', { class: 'falta' }, 'Este audio no venía en la copia')); return; }
@@ -169,7 +241,7 @@ function reproductor(ficha) {
   // Lo grabado en Chrome no trae su duración. Saltar al final la calcula y permite adelantar.
   audio.addEventListener('loadedmetadata', () => {
     if (audio.duration !== Infinity) return;
-    audio.addEventListener('durationchange', () => { audio.currentTime = 0; }, { once: true });
+    audio.addEventListener('durationchange', () => { audio.currentTime = desde; }, { once: true });
     audio.currentTime = 1e7;
   });
   return caja;
@@ -184,7 +256,7 @@ export function verAdjuntos(adjuntos, { alQuitar = null } = {}) {
   const fotos = adjuntos.filter((a) => a.tipo === 'imagen');
   return h('div', { class: 'adjuntos' },
     fotos.length ? h('div', { class: `fotos ${fotos.length === 1 && !alQuitar ? 'una' : ''}` }, fotos.map((a) => h('div', { class: 'foto' },
-      h('button', { type: 'button', class: 'abrir-foto', 'aria-label': 'Ver foto', onclick: () => verFoto(a) }, miniatura(a)), quitar(a)))) : null,
+      h('button', { type: 'button', class: 'abrir-foto', 'aria-label': 'Ver foto', onclick: () => verFoto(a, fotos) }, miniatura(a)), quitar(a)))) : null,
     adjuntos.filter((a) => a.tipo === 'audio').map((a) => h('div', { class: 'con-quitar' }, reproductor(a), quitar(a))));
 }
 

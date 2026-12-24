@@ -9,6 +9,12 @@ export function leerTarea(linea) {
 /** ¿Queda algo por marcar en este texto? */
 export const tienePendientes = (texto) => texto.split('\n').some((l) => leerTarea(l)?.hecha === false);
 
+/** El mismo texto con todo por hacer: para repetir una lista. */
+export const desmarcar = (texto) => texto.split('\n').map((l) => l.replace(TAREA, '$1 $3$4')).join('\n');
+
+/** El texto sin los corchetes, para mostrarlo en breve. */
+export const sinCasillas = (texto) => texto.split('\n').map((l) => leerTarea(l)?.texto ?? l).join('\n');
+
 /** Marca o desmarca la tarea de la línea dada. */
 export function alternarTarea(texto, numero) {
   return texto.split('\n').map((l, i) =>

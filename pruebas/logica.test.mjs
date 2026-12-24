@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contar, enCurso, extraer, sugerir } from '../js/etiquetas.js';
-import { conEtiquetas, crearNota } from '../js/notas.js';
+import { conEtiquetas, crearNota, enBreve, porVolver } from '../js/notas.js';
 import { filtrar } from '../js/busqueda.js';
-import { candidatas, notaVieja, reencuentro, resumenSemana, sinCopia, ultimaCon } from '../js/resumen.js';
-import { alternarTarea, ponerTarea, seguirLista, tienePendientes } from '../js/tareas.js';
-import { haceCuanto, haceUnMes, inicioSemana, claveDia } from '../js/fechas.js';
+import { candidatas, notaVieja, reencuentro, resumenSemana, sinCopia, ultimaCon, vuelvenHoy } from '../js/resumen.js';
+import { apariciones } from '../js/resaltar.js';
+import { alternarTarea, desmarcar, ponerTarea, seguirLista, tienePendientes } from '../js/tareas.js';
+import { claveDia, cuandoVuelve, enUnMes, haceCuanto, haceUnMes, inicioSemana, nombreDia, opcionesVuelta } from '../js/fechas.js';
 
 const f = (a, m, d, h = 10) => new Date(a, m - 1, d, h).getTime();
 const nota = (texto, creada, extra = {}) => crearNota(texto, { creada, modificada: creada, ...extra });
@@ -76,6 +77,41 @@ test('fechas relativas y fin de mes', () => {
   assert.equal(haceCuanto(f(2025, 12, 23), f(2026, 12, 23)), 'hace 1 año');
   assert.equal(haceCuanto(f(2026, 8, 24), f(2026, 12, 23)), 'hace 3 meses');
   assert.equal(haceCuanto(f(2026, 12, 9), f(2026, 12, 23)), 'hace 2 semanas');
+});
+test('días para volver: sin repetidos y siempre en el futuro', () => {
+  const dias = (...d) => opcionesVuelta(f(...d)).map((o) => [o.texto, o.dia]);
+  assert.deepEqual(dias(2026, 12, 24), [['Mañana', '2026-12-25'], ['El domingo', '2026-12-27'], ['En una semana', '2026-12-31'], ['En un mes', '2027-01-24']]);
+  // Sábado: mañana ya es domingo, se ofrece el siguiente.
+  assert.deepEqual(dias(2026, 12, 26)[1], ['El otro domingo', '2027-01-03']);
+  // Domingo: el siguiente cae justo en una semana y no se repite.
+  assert.deepEqual(dias(2026, 12, 27).map((o) => o[0]), ['Mañana', 'El otro domingo', 'En un mes']);
+  assert.equal(claveDia(enUnMes(f(2027, 1, 31))), '2027-02-28');
+  assert.equal(claveDia(enUnMes(f(2026, 12, 31))), '2027-01-31');
+});
+test('cuándo vuelve una nota, en palabras', () => {
+  const hoy = f(2026, 12, 24);
+  assert.deepEqual(['2026-12-20', '2026-12-24', '2026-12-25', '2026-12-30', '2026-12-31', '2027-01-24'].map((d) => cuandoVuelve(d, hoy)),
+    ['hoy', 'hoy', 'mañana', 'el miércoles', 'el 31 de diciembre', 'el 24 de enero de 2027']);
+  assert.equal(nombreDia(f(2026, 12, 25), hoy), 'Mañana');
+});
+test('vuelven hoy: también las atrasadas, nunca las resueltas ni las de la papelera', () => {
+  const hoy = f(2026, 12, 24);
+  const v = (texto, vuelve, extra) => nota(texto, 1, { vuelve, estado: 'retomar', ...extra });
+  const ns = [v('hoy', '2026-12-24'), v('atrasada', '2026-12-20'), v('mañana', '2026-12-25'), v('hecha', '2026-12-24', { estado: 'resuelta' }), v('tirada', '2026-12-24', { borrada: 5 }), nota('sin día', 1)];
+  assert.deepEqual(vuelvenHoy(ns, hoy).map((n) => n.texto), ['atrasada', 'hoy']);
+  assert.equal(filtrar(ns, { tipo: 'vuelve' }).length, 3);
+  assert.equal(porVolver(ns[5]), false);
+});
+test('repetir una lista la deja por hacer, y en breve no muestra corchetes', () => {
+  assert.equal(desmarcar('Mercado\n- [x] pan\n  - [ ] leche #compras'), 'Mercado\n- [ ] pan\n  - [ ] leche #compras');
+  assert.equal(desmarcar('50 lb: 12, 9 [x]'), '50 lb: 12, 9 [x]');
+  assert.equal(enBreve(nota('- [x] pan\n- [ ] leche', 1)), 'pan\nleche');
+});
+test('resaltar encuentra palabras sin tildes en su lugar exacto', () => {
+  const t = '🚶 Camión y ACCIÓN';
+  assert.deepEqual(apariciones(t, ['ion']).map(([a, b]) => t.slice(a, b)), ['ión', 'IÓN']);
+  assert.deepEqual(apariciones('Camio\u0301n', ['ion']).map(([a, b]) => 'Camio\u0301n'.slice(a, b)), ['io\u0301n']);
+  assert.deepEqual(apariciones(t, ['']), []);
 });
 test('tareas: marcar, detectar pendientes y seguir la lista', () => {
   const t = 'Mercado\n- [ ] pan\n- [x] leche';

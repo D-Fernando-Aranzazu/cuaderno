@@ -1,6 +1,7 @@
 // Búsqueda en memoria: con miles de notas responde en cada tecla.
 import { clave, plano, tiene } from './etiquetas.js';
 import { claveDia } from './fechas.js';
+import { porVolver } from './notas.js';
 import { tienePendientes } from './tareas.js';
 
 const cache = new WeakMap(); // nota -> texto sin tildes
@@ -11,6 +12,7 @@ function textoPlano(nota) {
 
 /** Qué contiene una nota, además de texto. */
 export const TIPOS = {
+  vuelve: { nombre: 'Vuelven', prueba: porVolver },
   foto: { nombre: 'Fotos', prueba: (n) => n.adjuntos.some((a) => a.tipo === 'imagen') },
   pendiente: { nombre: 'Pendientes', prueba: (n) => tienePendientes(n.texto) },
   audio: { nombre: 'Voz', prueba: (n) => n.adjuntos.some((a) => a.tipo === 'audio') },

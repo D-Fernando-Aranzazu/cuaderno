@@ -1,7 +1,7 @@
 // Exportación a JSON y Markdown, y restauración de copias.
 import { clave, contar, extraer } from './etiquetas.js';
-import { claveDia, hora } from './fechas.js';
-import { ESTADOS } from './notas.js';
+import { claveDia, desdeClave, hora } from './fechas.js';
+import { ESTADOS, porVolver } from './notas.js';
 import { leerTarea } from './tareas.js';
 
 export function aJSON(notas, ahora = new Date(), extra = {}) {
@@ -48,6 +48,7 @@ export function leerJSON(texto) {
       adjuntos: leerAdjuntos(n.adjuntos),
       fijada: n.fijada === true,
       continua: typeof n.continua === 'string' ? n.continua : null,
+      vuelve: typeof n.vuelve === 'string' && desdeClave(n.vuelve) !== null ? n.vuelve : null,
       borrada: numero(n.borrada) ? n.borrada : null,
     })),
   };
@@ -69,6 +70,7 @@ const idBloque = (n) => `n-${n.id.replace(/[^a-zA-Z0-9-]/g, '')}`;
 
 function notaEnMarkdown(n, archivoDe) {
   const lineas = [`## ${claveDia(n.creada)} ${hora(n.creada)}`, '', `**Estado:** ${ESTADOS[n.estado]}`];
+  if (porVolver(n)) lineas.push(`**Vuelve:** ${n.vuelve}`);
   if (n.continua && archivoDe.has(n.continua)) {
     const o = archivoDe.get(n.continua);
     lineas.push(`**Continúa:** [[${o.archivo}#^${o.bloque}|una idea del ${o.dia}]]`);

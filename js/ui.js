@@ -2,8 +2,8 @@
 // nunca como HTML.
 import * as almacen from './almacen.js';
 import { extraer } from './etiquetas.js';
-import { claveDia, hora, nombreDia } from './fechas.js';
-import { ESTADOS, ORDEN_ESTADOS } from './notas.js';
+import { claveDia, cuandoVuelve, desdeClave, fechaBreve, hora, nombreDia, opcionesVuelta, sumarDias } from './fechas.js';
+import { ESTADOS, ORDEN_ESTADOS, porVolver } from './notas.js';
 import { alternarTarea, leerTarea } from './tareas.js';
 
 /** h('button', { class: 'x', onclick: f }, 'Texto', otroNodo) */
@@ -54,6 +54,42 @@ export function preguntar(titulo, parrafos, botones) {
     document.body.append(d);
     d.showModal();
   });
+}
+
+/** Pregunta qué día debe volver una nota. Devuelve el día, '' para quitarlo o null si se cancela. */
+export function elegirDia(actual = null) {
+  return new Promise((resolver) => {
+    const ahora = Date.now();
+    let elegido = null;
+    const elegir = (dia) => { elegido = dia; d.close(); };
+    const fecha = h('input', {
+      type: 'date', class: 'campo', min: claveDia(sumarDias(ahora, 1)), max: '2999-12-31',
+      onchange: () => { if (fecha.value && fecha.validity.valid) elegir(fecha.value); },
+    });
+    const d = h('dialog', { 'aria-label': '¿Cuándo quieres que vuelva?', tabindex: '-1' },
+      h('h2', {}, '¿Cuándo quieres que vuelva?'),
+      h('p', { class: 'nota-suave' }, 'Ese día la verás arriba en Escribir, al abrir la app. No suena ni avisa.'),
+      h('div', { class: 'dias-vuelta' }, opcionesVuelta(ahora).map(({ texto, dia }) => h('button', {
+        type: 'button', 'aria-pressed': String(dia === actual), onclick: () => elegir(dia),
+      }, texto, h('small', {}, fechaBreve(desdeClave(dia)))))),
+      h('label', { class: 'campo-con-titulo' }, h('span', {}, 'Otro día'), fecha),
+      h('div', { class: 'acciones' },
+        h('button', { type: 'button', class: 'boton', onclick: () => d.close() }, 'Cancelar'),
+        actual && h('button', { type: 'button', class: 'boton texto', onclick: () => elegir('') }, 'Que no vuelva')));
+    d.addEventListener('close', () => { d.remove(); resolver(elegido); });
+    document.body.append(d);
+    d.showModal();
+    d.focus(); // ningún día sale resaltado como si ya estuviera elegido
+  });
+}
+
+/** Elige (o quita) el día en que una nota guardada vuelve. Esperarla es dejarla para retomar. */
+export async function programar(id) {
+  const { vuelve, estado } = almacen.obtener(id);
+  const dia = await elegirDia(vuelve);
+  if (dia === null) return;
+  await almacen.cambiar(id, dia ? { vuelve: dia, estado: 'retomar' } : { vuelve: null });
+  avisar(dia ? `Vuelve ${cuandoVuelve(dia)}` : 'Ya no vuelve sola', { texto: 'Deshacer', accion: intentar(() => almacen.cambiar(id, { vuelve, estado })) });
 }
 
 export function descargar(nombre, contenido, tipo) {
@@ -139,7 +175,7 @@ export function filaNota(n, { conDia = false } = {}) {
       h('a', { href: `#/nota/${encodeURIComponent(n.id)}` },
         h('time', { datetime: claveDia(n.creada) }, conDia ? `${nombreDia(n.creada)}, ${hora(n.creada)}` : hora(n.creada))),
       n.fijada && h('span', {}, 'Fijada'),
-      n.estado !== 'abierta' && h('span', {}, ESTADOS[n.estado]),
+      porVolver(n) ? h('span', { class: 'cuando' }, `Vuelve ${cuandoVuelve(n.vuelve)}`) : n.estado !== 'abierta' && h('span', {}, ESTADOS[n.estado]),
       n.continua && h('span', {}, 'Continúa otra idea')));
 }
 

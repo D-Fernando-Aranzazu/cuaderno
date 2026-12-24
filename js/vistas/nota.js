@@ -2,9 +2,10 @@
 import { compartir, guardarArchivos, verAdjuntos } from '../adjuntos.js';
 import * as almacen from '../almacen.js';
 import { alternarTarea, leerTarea } from '../tareas.js';
-import { hora, nombreDia } from '../fechas.js';
-import { ESTADOS } from '../notas.js';
-import { h, filaNota, intentar, moverAPapelera, selectorEstado, avisar } from '../ui.js';
+import { cuandoVuelve, hora, nombreDia } from '../fechas.js';
+import { icono } from '../iconos.js';
+import { ESTADOS, porVolver } from '../notas.js';
+import { h, filaNota, intentar, moverAPapelera, programar, selectorEstado, avisar } from '../ui.js';
 import { continuar } from './escribir.js';
 
 export function vistaNota(raiz, _parametros, id) {
@@ -28,7 +29,7 @@ export function vistaNota(raiz, _parametros, id) {
     aviso.textContent = 'Cambios guardados';
   });
   const campo = h('textarea', {
-    class: 'campo voz', value: nota.texto, 'aria-label': 'Texto de la nota', rows: 6,
+    class: 'hoja', value: nota.texto, 'aria-label': 'Texto de la nota', rows: 3, placeholder: 'Añade un texto',
     oninput: () => { aviso.textContent = ''; clearTimeout(reloj); reloj = setTimeout(guardar, 500); },
   });
   const alOcultar = () => { if (document.hidden) guardar(); };
@@ -62,10 +63,15 @@ export function vistaNota(raiz, _parametros, id) {
   }
   campo.addEventListener('input', pintarTareas);
 
-  const fijar = h('button', { type: 'button', class: 'boton texto', onclick: intentar(async () => {
+  const herramienta = (dibujo, nombre, accion, clase = '') => h('button', { type: 'button', class: clase, onclick: intentar(accion) }, icono(dibujo), nombre);
+  const fijar = herramienta('fijar', 'Fijar', async () => {
     const { fijada } = await almacen.cambiar(id, { fijada: !almacen.obtener(id).fijada });
     aviso.textContent = fijada ? 'Fijada: queda arriba en Notas' : 'Ya no está fijada';
-  }) });
+  });
+  const volver = herramienta('vuelve', 'Vuelve', async () => { await guardar(); await programar(id); });
+  const vuelta = h('p', { class: 'cuando' });
+  const estado = h('div');
+  let estadoPintado = null;
 
   const relacionadas = h('div', { class: 'bloque' });
   function pintar() {
@@ -77,7 +83,14 @@ export function vistaNota(raiz, _parametros, id) {
       campo.value = guardado;
       pintarTareas();
     }
-    fijar.textContent = actual.fijada ? 'Quitar de arriba' : 'Fijar arriba';
+    fijar.setAttribute('aria-pressed', String(actual.fijada));
+    volver.setAttribute('aria-pressed', String(porVolver(actual)));
+    vuelta.hidden = !porVolver(actual);
+    vuelta.textContent = porVolver(actual) ? `Vuelve ${cuandoVuelve(actual.vuelve)}` : '';
+    if (actual.estado !== estadoPintado) {
+      estadoPintado = actual.estado;
+      estado.replaceChildren(selectorEstado(actual.estado, intentar(async (e) => { estadoPintado = e; await almacen.cambiar(id, { estado: e }); aviso.textContent = `Estado: ${ESTADOS[e]}`; })));
+    }
     const clavesFotos = actual.adjuntos.map((a) => a.id).join();
     if (clavesFotos !== pintados) { // así un audio que suena no se corta al editar
       pintados = clavesFotos;
@@ -92,18 +105,20 @@ export function vistaNota(raiz, _parametros, id) {
 
   raiz.replaceChildren(
     h('div', { class: 'cabecera' },
-      h('button', { type: 'button', class: 'boton texto', onclick: () => (history.length > 1 ? history.back() : (location.hash = '#/notas')) }, 'Volver'),
+      h('button', { type: 'button', class: 'boton-icono al-borde', 'aria-label': 'Volver', onclick: () => (history.length > 1 ? history.back() : (location.hash = '#/notas')) }, icono('atras')),
       h('p', { class: 'nota-suave' }, `${nombreDia(nota.creada)}, ${hora(nota.creada)}${nota.origen === 'whatsapp' ? ', desde WhatsApp' : ''}`)),
-    selectorEstado(nota.estado, intentar(async (estado) => { await almacen.cambiar(id, { estado }); aviso.textContent = `Estado: ${ESTADOS[estado]}`; })),
-    tareas, campo, elegir, fotos, aviso,
+    estado, vuelta, tareas, campo, elegir, fotos,
     h('div', { class: 'acciones' },
       nota.borrada
         ? h('button', { type: 'button', class: 'boton principal', onclick: intentar(async () => { await almacen.cambiar(id, { borrada: null }); avisar('Recuperada'); location.hash = '#/notas'; }) }, 'Recuperar')
-        : h('button', { type: 'button', class: 'boton principal', onclick: intentar(async () => { await guardar(); continuar(id); }) }, 'Continuar la idea'),
-      h('button', { type: 'button', class: 'boton', onclick: intentar(async () => { await guardar(); await compartir(almacen.obtener(id)); }) }, 'Compartir'),
-      !nota.borrada && h('button', { type: 'button', class: 'boton', onclick: () => elegir.click() }, 'Añadir foto'),
+        : h('button', { type: 'button', class: 'boton principal ancho', onclick: intentar(async () => { await guardar(); continuar(id); }) }, 'Continuar la idea')),
+    h('div', { class: 'herramientas' },
+      !nota.borrada && volver,
+      !nota.borrada && herramienta('foto', 'Foto', () => elegir.click()),
+      herramienta('compartir', 'Enviar', async () => { await guardar(); await compartir(almacen.obtener(id)); }),
       !nota.borrada && fijar,
-      !nota.borrada && h('button', { type: 'button', class: 'boton texto peligro', onclick: intentar(async () => { await guardar(); await moverAPapelera(id); location.hash = '#/notas'; }) }, 'Mover a la papelera')),
+      !nota.borrada && herramienta('papelera', 'Papelera', async () => { await guardar(); await moverAPapelera(id); location.hash = '#/notas'; }, 'peligro')),
+    aviso,
     relacionadas);
   pintarTareas();
   pintar();
