@@ -1,19 +1,20 @@
 // Prueba de punta a punta en Chrome real, sin librerías: npm run test-navegador
 // Usa un perfil temporal: no toca tus notas ni tu Chrome.
-// Dos partes independientes que corren a la vez: «uso» (escribir, importar, ordenar)
-// y «entorno» (copias, compartir, sin conexión, tamaños de pantalla).
+// Cuatro partes independientes que corren a la vez: «uso» (escribir, importar, ordenar),
+// «entorno» (copias, compartir, sin conexión, pantallas), «archivos» (fotos, voz, tareas)
+// y «actualizar» (pasar de la versión 1.0 a esta sin perder nada).
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { leerZip } from '../js/zip.js';
+import { crearZip, leerZip } from '../js/zip.js';
 
 const RAIZ = fileURLToPath(new URL('../', import.meta.url));
 const PARTE = process.argv[2];
 if (!PARTE) {
-  const salidas = await Promise.all(['uso', 'entorno'].map((parte) => new Promise((r) => {
+  const salidas = await Promise.all(['uso', 'entorno', 'archivos', 'actualizar'].map((parte) => new Promise((r) => {
     spawn(process.execPath, [fileURLToPath(import.meta.url), parte], { stdio: 'inherit' }).on('close', r);
   })));
   process.exit(salidas.some(Boolean) ? 1 : 0);
@@ -21,7 +22,7 @@ if (!PARTE) {
 const CHROME = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((r) => r && existsSync(r));
 if (!CHROME) throw new Error('No encuentro Chrome. Indica la ruta en la variable CHROME.');
-const PUERTO = PARTE === 'uso' ? 8735 : 8736;
+const PUERTO = 8735 + ['uso', 'entorno', 'archivos', 'actualizar'].indexOf(PARTE);
 const URL_APP = `http://localhost:${PUERTO}/`;
 const perfil = mkdtempSync(join(tmpdir(), 'cuaderno-'));
 const descargas = join(perfil, 'descargas');
@@ -29,13 +30,20 @@ mkdirSync(descargas);
 mkdirSync(join(RAIZ, 'capturas'), { recursive: true });
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Para «actualizar» se sirve primero la versión 1.0, sacada del historial.
+const sitio = PARTE === 'actualizar' ? join(perfil, 'sitio') : RAIZ;
+if (PARTE === 'actualizar') {
+  mkdirSync(sitio);
+  execFileSync('tar', ['-xf', '-'], { cwd: sitio, input: execFileSync('git', ['archive', 'v1.0'], { cwd: RAIZ, maxBuffer: 1e8 }) });
+}
 const servir = async () => {
-  const p = spawn(process.execPath, [join(RAIZ, 'herramientas/servidor.mjs')], { env: { ...process.env, PUERTO } });
+  const p = spawn(process.execPath, [join(sitio, 'herramientas/servidor.mjs')], { env: { ...process.env, PUERTO } });
   await new Promise((r) => p.stdout.once('data', r));
   return p;
 };
 let servidor = await servir();
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${perfil}/perfil`, '--no-first-run', '--no-default-browser-check', 'about:blank']);
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${perfil}/perfil`, '--no-first-run', '--no-default-browser-check',
+  '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', 'about:blank']);
 const extremo = await new Promise((r) => {
   let s = '';
   chrome.stderr.on('data', (d) => { s += d; const m = /ws:\/\/\S+/.exec(s); if (m) r(m[0]); });
@@ -74,7 +82,7 @@ const boton = (texto, donde = 'body') => `[...document.querySelectorAll('${donde
 const tocar = async (texto, donde) => { await hasta(`!!${boton(texto, donde)}`, `botón ${texto}`); await js(`${boton(texto, donde)}.click()`); };
 const ir = async (hash) => { await js(`location.hash = '${hash}'`); await esperar(120); };
 const visible = "document.querySelector('.vista:not([hidden])').innerText";
-const base = "new Promise((r,e)=>{const p=indexedDB.open('cuaderno',1);p.onerror=e;p.onsuccess=()=>{const q=p.result.transaction('notas').objectStore('notas').getAll();q.onsuccess=()=>{p.result.close();r(q.result)}}})";
+const base = "new Promise((r,e)=>{const p=indexedDB.open('cuaderno');p.onerror=e;p.onsuccess=()=>{const q=p.result.transaction('notas').objectStore('notas').getAll();q.onsuccess=()=>{p.result.close();r(q.result)}}})";
 const archivo = async (selector, ruta) => {
   const { result } = await cdp('Runtime.evaluate', { expression: `document.querySelector('${selector}')` });
   await cdp('DOM.setFileInputFiles', { files: [ruta], objectId: result.objectId });
@@ -213,14 +221,14 @@ try {
     await tocar('Recuperar', '#vista');
     await hasta(`(${base}).then(x => !x.some(n => n.borrada))`);
   });
-  } else {
+  } else if (PARTE === 'entorno') {
   await js(`(async () => { const a = await import('./js/almacen.js'); const { crearNota } = await import('./js/notas.js');
     await a.guardar(Array.from({ length: 9 }, (_, i) => crearNota('Nota de prueba ' + i + (i % 2 ? ' #gym' : ' #mesa'), { creada: Date.now() - i * 3e7 }))); })()`);
   await paso('exportar JSON y Markdown, y restaurar', async () => {
     await ir('#/exportar');
     await tocar('Guardar copia completa');
-    const copia = await descargado(/^cuaderno-[\d-]+\.json$/);
-    assert.equal(JSON.parse(readFileSync(copia, 'utf8')).notas.length, 9);
+    const copia = await descargado(/^cuaderno-[\d-]+\.zip$/);
+    assert.equal(JSON.parse((await leerZip(new Uint8Array(readFileSync(copia)), (x) => x === 'cuaderno.json'))[0].contenido).notas.length, 9);
     await tocar('Markdown por etiqueta');
     const zip = await leerZip(new Uint8Array(readFileSync(await descargado(/etiquetas.*\.zip$/))));
     assert.ok(zip.some((a) => a.nombre === 'Cuaderno/gym.md'));
@@ -289,6 +297,149 @@ try {
     await js("window.aplicarTema('claro')");
     await ir('#/domingo'); await foto('11-claro');
     await ir('#/mas'); await foto('12-mas');
+  });
+  } else if (PARTE === 'archivos') {
+  // Dibuja una foto de prueba y la entrega como lo haría «pegar» en Chrome.
+  const pegarFoto = (donde = 'document') => js(`(async () => {
+    const l = document.createElement('canvas'); l.width = 3000; l.height = 2000; const p = l.getContext('2d');
+    const g = p.createLinearGradient(0, 0, 3000, 2000); g.addColorStop(0, '#f6a94a'); g.addColorStop(1, '#27506b'); p.fillStyle = g; p.fillRect(0, 0, 3000, 2000);
+    p.fillStyle = '#12242a'; p.beginPath(); p.moveTo(0, 2000); p.lineTo(1100, 900); p.lineTo(1900, 1500); p.lineTo(3000, 700); p.lineTo(3000, 2000); p.fill();
+    const d = new DataTransfer(); d.items.add(new File([await new Promise(r => l.toBlob(r, 'image/png'))], 'image.png', { type: 'image/png' }));
+    ${donde}.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })()`);
+  await paso('pegar una foto la reduce y la deja en el borrador', async () => {
+    await pegarFoto('campo');
+    await hasta("document.querySelector('#adjuntos-borrador img')?.naturalWidth === 480");
+    const f = await js("import('./js/almacen.js').then(a => a.adjuntosBorrador()[0])");
+    assert.deepEqual([f.ancho, f.alto, f.mime], [2400, 1600, 'image/webp']);
+  });
+  await paso('la foto del borrador sobrevive al cierre y se guarda sin texto', async () => {
+    await cdp('Page.reload');
+    await hasta("document.querySelector('#adjuntos-borrador img')?.naturalWidth === 480");
+    await foto('20-foto-borrador');
+    await js("document.getElementById('guardar').click()");
+    await hasta(`(${base}).then(x => x.length === 1 && x[0].adjuntos.length === 1 && x[0].texto === '')`);
+    assert.equal(await js("document.querySelectorAll('#adjuntos-borrador img').length"), 0);
+  });
+  await paso('Deshacer devuelve también la foto', async () => {
+    await tocar('Deshacer', '#mensaje');
+    await hasta("document.querySelector('#adjuntos-borrador img')?.naturalWidth === 480");
+    await js('campo.focus()');
+    await escribir('La luz de esta tarde #reflexion');
+    await js("document.getElementById('guardar').click()");
+    await hasta(`(${base}).then(x => x.length === 1 && x[0].texto.startsWith('La luz'))`);
+  });
+  await paso('guardar mientras se graba incluye la nota de voz, y suena', async () => {
+    await js("document.getElementById('voz').click()");
+    await hasta("!document.getElementById('grabando').hidden");
+    await foto('21-grabando');
+    await esperar(1800);
+    await js("document.getElementById('guardar').click()");
+    await hasta(`(${base}).then(x => x.some(n => n.adjuntos[0]?.tipo === 'audio' && n.adjuntos[0].duracion > 1))`);
+    await ir('#/notas?tipo=audio');
+    await hasta("document.querySelector('.nota audio')?.src.startsWith('blob:')");
+    await js("document.querySelector('.nota audio').play()");
+    await hasta("Number.isFinite(document.querySelector('.nota audio').duration) && document.querySelector('.nota audio').currentTime > 0", 'audio en marcha');
+  });
+  await paso('lista de pendientes: se arma, continúa con Intro y se marca con un toque', async () => {
+    await ir('#/');
+    await tocar('Lista', '#sugerencias');
+    await escribir('Comprar pan');
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await escribir('Llamar al banco #compras');
+    assert.equal(await js('campo.value'), '- [ ] Comprar pan\n- [ ] Llamar al banco #compras');
+    await js("document.getElementById('guardar').click()");
+    await hasta(`(${base}).then(x => x.length === 3)`);
+    await ir('#/notas?tipo=pendiente');
+    await js("document.querySelector('.nota .tarea input').click()");
+    await hasta(`(${base}).then(x => x.some(n => n.texto.startsWith('- [x] Comprar pan\\n- [ ]')))`);
+  });
+  await paso('fijar, añadir y quitar fotos en una nota abierta', async () => {
+    const id = await js(`(${base}).then(x => x.find(n => n.texto.startsWith('La luz')).id)`);
+    await ir(`#/nota/${id}`);
+    await tocar('Fijar arriba');
+    await pegarFoto();
+    await hasta(`(${base}).then(x => x.some(n => n.fijada && n.adjuntos.length === 2))`);
+    await hasta("document.querySelectorAll('#vista .foto img').length === 2");
+    await js("document.querySelector('#vista .quitar').click()");
+    await hasta(`(${base}).then(x => x.some(n => n.adjuntos.length === 1 && n.fijada))`);
+    await foto('22-nota-foto');
+    await js("document.querySelector('.abrir-foto').click()");
+    await hasta("document.querySelector('dialog.visor img')?.naturalWidth === 2400");
+    await foto('23-visor');
+    await js("document.querySelector('dialog.visor').close()");
+    await ir('#/notas'); await foto('24-notas');
+    await ir('#/notas?tipo=foto');
+    assert.equal(await js("document.querySelectorAll('.galeria img').length"), 1);
+  });
+  await paso('importar un chat con sus fotos completa las notas que ya estaban', async () => {
+    const jpg = Buffer.from((await js(`(async () => { const l = document.createElement('canvas'); l.width = 60; l.height = 40; l.getContext('2d').fillRect(0, 0, 60, 40); return l.toDataURL('image/jpeg').split(',')[1]; })()`)), 'base64');
+    const ruta = join(perfil, 'chat.txt');
+    writeFileSync(ruta, '13/11/2025, 8:00 - Yo: <Multimedia omitido>\nEl boceto de la mesa #mesa');
+    const zip = join(perfil, 'chat.zip');
+    writeFileSync(zip, Buffer.from(await (await crearZip([
+      { nombre: 'Chat de WhatsApp.txt', contenido: '13/11/2025, 8:00 - Yo: IMG-1.jpg (archivo adjunto)\nEl boceto de la mesa #mesa\n14/11/2025, 8:00 - Yo: IMG-2.jpg (archivo adjunto)\n14/11/2025, 8:01 - Yo: IMG-3.jpg (archivo adjunto)' },
+      { nombre: 'IMG-1.jpg', contenido: new Blob([jpg]) }, { nombre: 'IMG-2.jpg', contenido: new Blob([jpg]) }, { nombre: 'IMG-3.jpg', contenido: 'dañada' }])).arrayBuffer()));
+    await ir('#/importar'); await archivo('#vista input[type=file]', ruta); await tocar('Importar 1');
+    await hasta(`${visible}.includes('1 nota importada')`);
+    await ir('#/mas'); await ir('#/importar'); await archivo('#vista input[type=file]', zip); await tocar('Importar 3');
+    await hasta(`${visible}.includes('recibieron su foto')`);
+    assert.match(await js(visible), /1 nota importada[\s\S]*1 fotos o audios no se pudieron leer/);
+    assert.equal(await js(`(${base}).then(x => x.length)`), 5);
+  });
+  await paso('la copia completa lleva y devuelve fotos y audios', async () => {
+    await ir('#/exportar');
+    await tocar('Guardar copia completa');
+    const copia = await descargado(/^cuaderno-[\d-]+\.zip$/);
+    await js(`(${base}).then(async x => (await import('./js/almacen.js')).eliminar(x.map(n => n.id)))`);
+    const cuantos = "import('./js/almacen.js').then(a => a.idsArchivos()).then(x => x.length)";
+    assert.ok(await js(cuantos) <= 1); // queda, a lo sumo, la foto quitada hace un momento
+    await archivo('#vista input[type=file]', copia);
+    await hasta(`(${base}).then(x => x.length === 5)`);
+    assert.ok(await js(cuantos) >= 4);
+    await ir('#/notas?tipo=foto');
+    await hasta("[...document.querySelectorAll('.galeria img')].filter(i => i.naturalWidth > 0).length === 3");
+    await foto('25-galeria');
+    await ir('#/exportar');
+    await tocar('Markdown por etiqueta');
+    const md = await leerZip(new Uint8Array(readFileSync(await descargado(/etiquetas.*\.zip$/))));
+    const nombre = /!\[\[(.+?)\]\]/.exec(md.find((a) => a.nombre === 'Cuaderno/reflexion.md').contenido)[1];
+    assert.ok(md.some((a) => a.nombre === `Cuaderno/adjuntos/${nombre}`));
+  });
+  await paso('compartir una foto desde la galería la deja en el borrador', async () => {
+    await ir('#/');
+    await hasta('!!navigator.serviceWorker.controller');
+    await cdp('Page.setBypassCSP', { enabled: true });
+    await cdp('Page.reload');
+    await hasta("document.querySelectorAll('#sugerencias button').length > 5");
+    await js(`(async () => { const l = document.createElement('canvas'); l.width = l.height = 50; l.getContext('2d').fillRect(0, 0, 50, 50);
+      const d = new DataTransfer(); d.items.add(new File([await new Promise(r => l.toBlob(r, 'image/jpeg'))], 'año 1.jpg', { type: 'image/jpeg' }));
+      const f = document.createElement('form'); f.method = 'post'; f.enctype = 'multipart/form-data'; f.action = 'compartir';
+      const i = document.createElement('input'); i.type = 'file'; i.name = 'archivos'; i.files = d.files; f.append(i); document.body.append(f); f.submit(); })()`);
+    await hasta("document.querySelector('#adjuntos-borrador img')?.naturalWidth === 50");
+    await cdp('Page.setBypassCSP', { enabled: false });
+  });
+  } else {
+  await paso('actualizar desde la 1.0 conserva notas, borrador y estados', async () => {
+    await escribir('Mi primera nota en la versión anterior #gym');
+    await js("document.getElementById('guardar').click()");
+    await hasta(`(${base}).then(x => x.length === 1)`);
+    const antes = await js(base);
+    assert.equal(antes[0].adjuntos, undefined);
+    await escribir('Borrador a medias');
+    await hasta('!!navigator.serviceWorker.controller');
+    await hasta("navigator.serviceWorker.getRegistration().then(r => !!r.active && !r.installing)");
+    for (const f of ['index.html', 'estilos.css', 'manifest.webmanifest', 'sw.js', 'js', 'iconos']) cpSync(join(RAIZ, f), join(sitio, f), { recursive: true });
+    await cdp('Page.reload');
+    await hasta(`document.getElementById('mensaje').innerText.includes('Hay una versión nueva')`);
+    await tocar('Actualizar', '#mensaje');
+    await hasta("!!document.getElementById('voz') && document.querySelectorAll('#sugerencias button').length > 5", 'versión nueva en pantalla');
+    assert.deepEqual(await js(base), antes);
+    assert.equal(await js('campo.value'), 'Borrador a medias');
+    await ir('#/notas');
+    assert.match(await js(visible), /Mi primera nota en la versión anterior/);
+    await js("document.querySelector('.nota .punto').click()");
+    await hasta(`(${base}).then(x => x[0].estado === 'retomar' && x[0].texto === ${JSON.stringify('Mi primera nota en la versión anterior #gym')})`);
   });
   }
   await paso('sin errores en la consola', async () => assert.deepEqual(errores, []));

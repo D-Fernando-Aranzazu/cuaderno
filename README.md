@@ -7,14 +7,18 @@ Un cuaderno de ideas para una sola persona. Abre con el cursor listo, guarda con
 ## Qué hace
 
 - **Escribir.** Un toque guarda. El borrador se conserva aunque se cierre la app. En el computador, `Ctrl + Enter` guarda.
+- **Fotos.** Con el botón de imagen, pegando una copiada, arrastrándola en el computador o con «Compartir» desde la galería u otra app. Se reducen para ocupar poco y pierden los datos ocultos, como la ubicación.
+- **Notas de voz.** Se graban en el dispositivo, sin internet. Guardar mientras grabas incluye el audio. Mantén presionado el icono de la app para empezar grabando.
+- **Pendientes.** El botón Lista crea casillas (`- [ ]`, las mismas de Obsidian) que se marcan con un toque.
 - **Etiquetas dentro del texto.** `#spinoza #mesa`. Se sugieren mientras escribes. `#Reflexión` y `#reflexion` cuentan como la misma.
 - **Lo último en esa etiqueta.** Al escribir `#gym` aparece tu nota anterior de `#gym`; con `#spinoza`, tu última idea.
 - **Estados.** Abierta (círculo vacío), Para retomar (medio) y Resuelta (lleno). Toca el círculo para cambiarlo.
-- **Buscar.** Palabras sin importar tildes, y `#etiqueta` aunque esté a medias.
+- **Buscar.** Palabras sin importar tildes, y `#etiqueta` aunque esté a medias. Filtros por estado, fotos, pendientes, voz y enlaces.
 - **Continuar una idea.** Enlaza una nota nueva con la que le dio origen.
 - **Una idea vieja al día.** En Escribir reaparece algo que pensaste hace más de un mes.
 - **Domingo.** Notas por etiqueta, las que más se repiten, las que siguen abiertas y una vieja al azar.
 - **Ordenar.** Las notas sin etiqueta, de a una, para ratos muertos.
+- **Fijar y compartir.** Deja una nota arriba, o envíala con sus fotos a otra app.
 - **Papelera.** Nada se borra sin pasar por ella y no se vacía sola.
 
 ## Probarlo en el computador
@@ -54,16 +58,17 @@ Al mantener presionado el icono salen accesos directos a Escribir, Buscar y Domi
 
 ## Traer el chat de WhatsApp
 
-En el chat: tres puntos, **Más**, **Exportar chat**, **Sin archivos**, y elige **Cuaderno** en la lista. Si no aparece, guarda el archivo y ábrelo en Más, Importar de WhatsApp (acepta `.txt` y `.zip`), o pega el texto.
+En el chat: tres puntos, **Más**, **Exportar chat**, **Incluir archivos** (o **Sin archivos** para solo el texto), y elige **Cuaderno** en la lista. Si no aparece, guarda el archivo y ábrelo en Más, Importar de WhatsApp (acepta `.txt` y `.zip`), o pega el texto.
 
-La app deduce si el chat usa día/mes o mes/día, que depende del celular y no del idioma, y muestra las fechas antes de guardar. Importar el mismo chat otra vez no duplica notas. Fotos y audios no se importan.
+La app deduce si el chat usa día/mes o mes/día, que depende del celular y no del idioma, y muestra las fechas antes de guardar. Importar el mismo chat otra vez no duplica notas. Si ya lo habías importado sin archivos, impórtalo otra vez con ellos: cada nota que tenía pie de foto recibe la suya. Videos, stickers y documentos no se importan.
 
 ## Copias y Obsidian
 
 En Más, Exportar y copias:
 
-- **Copia completa (JSON).** Restaura o une cuadernos: ante una nota repetida, gana la editada más tarde.
-- **Markdown por etiqueta.** Descomprime en la bóveda: crea la carpeta `Cuaderno` con un archivo por etiqueta. Una nota con dos etiquetas aparece en los dos archivos.
+- **Copia completa.** Un `.zip` con las notas en JSON, las fotos y los audios. Restaura o une cuadernos: ante una nota repetida, gana la editada más tarde.
+- **Solo el texto, en JSON.** Más liviano, sin fotos ni audios.
+- **Markdown por etiqueta.** Descomprime en la bóveda: crea la carpeta `Cuaderno` con un archivo por etiqueta. Una nota con dos etiquetas aparece en los dos archivos. Las fotos y audios van en `Cuaderno/adjuntos`.
 - **Markdown por día.** Crea `Diario/Cuaderno/`, con líneas `- 07:40 texto #gym`, para que las consultas de tipo `tag:#gym path:Diario` las encuentren.
 
 **No hay sincronización automática.** Desinstalar la app o borrar los datos del sitio elimina las notas: guarda copias.
@@ -72,7 +77,7 @@ En Más, Exportar y copias:
 
 - La página tiene prohibido conectarse con otros sitios (`Content-Security-Policy` en `index.html`).
 - Las notas no van cifradas: las protege el bloqueo del dispositivo.
-- El botón de micrófono es opcional. En Chrome envía el audio a los servidores de Google, y la app lo avisa antes del primer uso. El dictado del teclado es aparte y depende de tu teclado.
+- Las notas de voz no salen del dispositivo. Convertir voz en texto con el navegador es otra cosa: viene apagado, se activa en Más y en Chrome envía el audio a los servidores de Google. El dictado del teclado es aparte y depende de tu teclado.
 
 ## Para modificarlo
 
@@ -84,6 +89,8 @@ HTML, CSS y JavaScript sin dependencias ni compilación.
 | `js/resumen.js` | Domingo y notas que reaparecen |
 | `js/etiquetas.js`, `js/busqueda.js` | Etiquetas y búsqueda |
 | `js/exportar.js`, `js/zip.js` | JSON, Markdown y ZIP |
+| `js/adjuntos.js`, `js/grabadora.js` | Fotos y notas de voz |
+| `js/tareas.js` | Pendientes |
 | `js/bd.js`, `js/almacen.js` | IndexedDB y notas en memoria |
 | `js/vistas/` | Una pantalla por archivo |
 | `sw.js` | Modo sin conexión y «Compartir con» |
@@ -91,5 +98,5 @@ HTML, CSS y JavaScript sin dependencias ni compilación.
 ```
 npm run version-sw       # después de cualquier cambio: avisa al celular que hay versión nueva
 npm test                 # lógica e importador, con los ejemplos de pruebas/ejemplos
-npm run test-navegador   # recorrido completo en Chrome, con perfil temporal
+npm run test-navegador   # recorrido completo en Chrome, con perfil temporal (necesita la etiqueta v1.0 de git)
 ```

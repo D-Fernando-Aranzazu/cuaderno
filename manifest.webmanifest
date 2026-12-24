@@ -15,6 +15,7 @@
   ],
   "shortcuts": [
     { "name": "Escribir", "url": "./#/", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Nota de voz", "url": "./?grabar=1", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] },
     { "name": "Buscar", "url": "./#/notas", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] },
     { "name": "Domingo", "url": "./#/domingo", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] }
   ],
@@ -26,7 +27,7 @@
       "title": "title",
       "text": "text",
       "url": "url",
-      "files": [{ "name": "archivos", "accept": ["text/plain", ".txt", "application/zip", ".zip"] }]
+      "files": [{ "name": "archivos", "accept": ["text/plain", ".txt", "application/zip", ".zip", "image/*", "audio/*"] }]
     }
   }
 }

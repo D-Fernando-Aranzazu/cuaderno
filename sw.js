@@ -1,6 +1,6 @@
 // Service worker: guarda la app completa para que abra sin internet y recibe lo que
 // otras apps comparten. La versión la calcula «npm run version-sw»: no editar a mano.
-const VERSION = '2959923ccf';
+const VERSION = '213f9ba796';
 const CACHE = `cuaderno-app-${VERSION}`;
 const ARCHIVOS = [
   './',
@@ -9,6 +9,7 @@ const ARCHIVOS = [
   'iconos/icono-512.png',
   'iconos/icono-adaptable-512.png',
   'iconos/icono.svg',
+  'js/adjuntos.js',
   'js/almacen.js',
   'js/app.js',
   'js/bd.js',
@@ -17,8 +18,10 @@ const ARCHIVOS = [
   'js/etiquetas.js',
   'js/exportar.js',
   'js/fechas.js',
+  'js/grabadora.js',
   'js/notas.js',
   'js/resumen.js',
+  'js/tareas.js',
   'js/tema.js',
   'js/ui.js',
   'js/vistas/domingo.js',
@@ -52,11 +55,15 @@ self.addEventListener('message', (e) => { if (e.data === 'activar') self.skipWai
 /** Lo compartido se queda en el dispositivo: nunca llega al servidor. */
 async function recibir(peticion) {
   const datos = await peticion.formData();
+  await caches.delete('cuaderno-compartido');
   const caja = await caches.open('cuaderno-compartido');
   const texto = ['title', 'text', 'url'].map((k) => datos.get(k)).filter((t) => typeof t === 'string' && t.trim());
-  const archivo = datos.getAll('archivos').find((a) => a instanceof File && a.size && /\.(txt|zip)$|text\/plain|zip/i.test(`${a.name} ${a.type}`));
-  if (archivo) await caja.put('archivo', new Response(archivo));
-  else if (texto.length) await caja.put('texto', new Response([...new Set(texto)].join('\n')));
+  const archivos = datos.getAll('archivos').filter((a) => a instanceof File && a.size);
+  for (const [i, a] of archivos.entries()) {
+    await caja.put(`archivo-${i}`, new Response(a, { headers: { 'Content-Type': a.type, 'X-Nombre': encodeURIComponent(a.name) } }));
+  }
+  // El título que WhatsApp añade a un chat exportado no es parte de una nota.
+  if (texto.length && !archivos.some((a) => /\.(txt|zip)$/i.test(a.name))) await caja.put('texto', new Response([...new Set(texto)].join('\n')));
   return Response.redirect('./?compartido=1', 303);
 }
 
