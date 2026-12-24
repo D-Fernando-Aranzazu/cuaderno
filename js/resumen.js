@@ -75,4 +75,15 @@ export function ultimaCon(notas, etiqueta) {
   return ultima;
 }
 
+/**
+ * Cuántas notas se perderían hoy sin una copia nueva; 0 si no vale la pena avisar.
+ * Primera copia desde 10 notas; después, cada semana si cambiaron al menos 5.
+ */
+export function sinCopia(notas, ultima, ahora) {
+  // Lo importado conserva su fecha antigua, así que sin copia previa cuenta todo.
+  const cambiadas = ultima ? notas.filter((n) => n.modificada > ultima).length : notas.length;
+  if (!ultima) return cambiadas >= 10 ? cambiadas : 0;
+  return cambiadas >= 5 && diasDesde(ultima, ahora) >= 7 ? cambiadas : 0;
+}
+
 export const diasDesde = (ts, ahora) => Math.round((inicioDia(ahora) - inicioDia(ts)) / 86400000);

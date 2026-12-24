@@ -60,7 +60,8 @@ function repintar() {
 
 /** Recoge lo que dejó el service worker cuando otra app compartió algo con Cuaderno. */
 async function recogerCompartido() {
-  if (!new URLSearchParams(location.search).has('compartido')) return;
+  // El buzón se vacía al terminar de leerlo o, si era un chat, en el siguiente arranque.
+  if (!new URLSearchParams(location.search).has('compartido')) { await caches.delete('cuaderno-compartido'); return; }
   history.replaceState(null, '', location.pathname);
   const caja = await caches.open('cuaderno-compartido');
   const texto = await caja.match('texto');
@@ -75,8 +76,9 @@ async function recogerCompartido() {
   if (archivos.some((a) => /\.(txt|zip)$/i.test(a.name) || /^text\/|zip/.test(a.type))) {
     recibirArchivo(archivos);
     history.replaceState(null, '', '#/importar');
-  } else if (archivos.length) escribir.adjuntar(archivos.filter(tipoArchivo));
-  await caches.delete('cuaderno-compartido');
+    return;
+  }
+  escribir.adjuntar(archivos.filter(tipoArchivo)).then(() => caches.delete('cuaderno-compartido'));
 }
 
 async function registrarServicio() {

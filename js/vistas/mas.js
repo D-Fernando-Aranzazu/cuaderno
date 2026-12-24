@@ -2,6 +2,7 @@
 import { archivosDeNotas, registroDe } from '../adjuntos.js';
 import * as almacen from '../almacen.js';
 import { ajustes } from '../almacen.js';
+import { hacerCopia } from '../copia.js';
 import { aDiario, aJSON, aMarkdown, leerJSON, nombreAdjunto, porFusionar } from '../exportar.js';
 import { claveDia, haceCuanto } from '../fechas.js';
 import { avisar, descargar, filaNota, h, intentar, preguntar } from '../ui.js';
@@ -85,14 +86,7 @@ export function vistaExportar(raiz) {
   });
   raiz.replaceChildren(h('h1', {}, 'Exportar y copias'),
     h('ul', { class: 'menu' },
-      fila('Guardar copia completa', 'Un .zip con todo: notas, fotos, audios y papelera', intentar(async () => {
-        avisar('Preparando la copia', null, 0);
-        const notas = almacen.todas();
-        const archivos = (await archivosDeNotas(notas)).map((a) => ({ nombre: `archivos/${a.nombre}`, contenido: a.blob }));
-        descargar(`cuaderno-${hoy}.zip`, await crearZip([{ nombre: 'cuaderno.json', contenido: aJSON(notas) }, ...archivos]), 'application/zip');
-        ajustes.poner('copia', String(Date.now()));
-        avisar('Copia descargada. Guárdala fuera del celular.');
-      })),
+      fila('Guardar copia completa', 'Un .zip con todo: notas, fotos, audios y papelera', hacerCopia),
       fila('Solo el texto, en JSON', 'Más liviano, pero sin fotos ni audios', intentar(async () => {
         descargar(`cuaderno-${hoy}.json`, aJSON(almacen.todas()), 'application/json');
         avisar('Descargado, sin fotos ni audios');

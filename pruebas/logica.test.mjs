@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { contar, enCurso, extraer, sugerir } from '../js/etiquetas.js';
 import { conEtiquetas, crearNota } from '../js/notas.js';
 import { filtrar } from '../js/busqueda.js';
-import { candidatas, notaVieja, reencuentro, resumenSemana, ultimaCon } from '../js/resumen.js';
+import { candidatas, notaVieja, reencuentro, resumenSemana, sinCopia, ultimaCon } from '../js/resumen.js';
 import { alternarTarea, ponerTarea, seguirLista, tienePendientes } from '../js/tareas.js';
 import { haceCuanto, haceUnMes, inicioSemana, claveDia } from '../js/fechas.js';
 
@@ -91,4 +91,13 @@ test('tareas: marcar, detectar pendientes y seguir la lista', () => {
 test('filtrar por lo que contiene la nota', () => {
   const ns = [nota('- [ ] pan', 1), nota('https://a.co', 2), nota('', 3, { adjuntos: [{ id: 'x', tipo: 'imagen' }] })];
   assert.deepEqual(['pendiente', 'enlace', 'foto', 'audio'].map((tipo) => filtrar(ns, { tipo }).length), [1, 1, 1, 0]);
+});
+test('recordar la copia solo cuando hace falta', () => {
+  const hoy = f(2026, 12, 23);
+  const diez = Array.from({ length: 10 }, () => nota('x', f(2026, 12, 20)));
+  assert.equal(sinCopia(diez.slice(1), 0, hoy), 0);
+  assert.equal(sinCopia(diez, 0, hoy), 10);
+  assert.equal(sinCopia(diez, f(2026, 12, 18), hoy), 0); // copia de hace 5 días
+  assert.equal(sinCopia(diez, f(2026, 12, 10), hoy), 10);
+  assert.equal(sinCopia(diez, f(2026, 12, 21), f(2027, 1, 23)), 0); // nada nuevo desde la copia
 });

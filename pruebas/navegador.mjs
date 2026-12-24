@@ -286,6 +286,18 @@ try {
         assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), `${r} a ${ancho}px`);
       }
     }
+    // Con el dictado activado hay cinco botones: redondos, y Guardar dentro del margen.
+    await ir('#/');
+    await js("document.getElementById('microfono').hidden = false");
+    for (const ancho of [320, 360, 399, 400, 412]) {
+      await pantalla(ancho, 740, true);
+      const m = await js(`(() => { const g = document.getElementById('guardar'); const c = campo.getBoundingClientRect();
+        return { dentro: g.getBoundingClientRect().right <= c.right + 1, entero: g.scrollWidth <= g.clientWidth,
+          redondos: [...document.querySelectorAll('.boton-redondo')].filter(b => !b.hidden).map(b => b.getBoundingClientRect()).every(r => r.width >= 44 && Math.abs(r.width - r.height) <= 1) }; })()`);
+      assert.deepEqual(m, { dentro: true, entero: true, redondos: true }, `barra a ${ancho}px`);
+    }
+    await js("document.getElementById('microfono').hidden = true");
+    await pantalla(1280, 800, false);
     await ir('#/'); await foto('9-computador');
     await pantalla(412, 480, true);
     await js('campo.focus()');
@@ -405,6 +417,36 @@ try {
     const md = await leerZip(new Uint8Array(readFileSync(await descargado(/etiquetas.*\.zip$/))));
     const nombre = /!\[\[(.+?)\]\]/.exec(md.find((a) => a.nombre === 'Cuaderno/reflexion.md').contenido)[1];
     assert.ok(md.some((a) => a.nombre === `Cuaderno/adjuntos/${nombre}`));
+  });
+  await paso('una foto dañada no se pierde en silencio ni frena a las demás', async () => {
+    await ir('#/');
+    const antes = await js(`(${base}).then(x => x.length)`);
+    await js(`(async () => { const l = document.createElement('canvas'); l.width = l.height = 40; l.getContext('2d').fillRect(0, 0, 40, 40);
+      const e = await import('./js/vistas/escribir.js'); campo.value = 'Con dos fotos';
+      e.adjuntar([new File(['nada'], 'rota.jpg', { type: 'image/jpeg' }), new File([await new Promise(r => l.toBlob(r))], 'b.png', { type: 'image/png' })]);
+      document.getElementById('guardar').click(); })()`);
+    await hasta("document.getElementById('mensaje').innerText.includes('1 de 2 archivos no se añadieron')");
+    assert.equal(await js(`(${base}).then(x => x.length)`), antes);
+    assert.equal(await js('campo.value'), 'Con dos fotos');
+    await js("document.getElementById('guardar').click()");
+    await hasta(`(${base}).then(x => x.some(n => n.texto === 'Con dos fotos' && n.adjuntos.length === 1))`);
+  });
+  await paso('cambiar de pantalla termina la grabación y la conserva', async () => {
+    await js("document.getElementById('voz').click()");
+    await hasta("!document.getElementById('grabando').hidden");
+    await esperar(1200);
+    await ir('#/notas');
+    await hasta("import('./js/almacen.js').then(a => a.adjuntosBorrador().some(x => x.tipo === 'audio'))");
+    await ir('#/');
+    await js("document.querySelector('#adjuntos-borrador .quitar').click()");
+  });
+  await paso('salir de Importar a mitad no pisa la otra pantalla', async () => {
+    await ir('#/importar');
+    await archivo('#vista input[type=file]', join(RAIZ, 'pruebas/ejemplos/android-dia-mes.txt'));
+    await hasta(`!!${boton('Importar 3')}`);
+    await js(`${boton('Importar 3')}.click(); location.hash = '#/mas'`);
+    await hasta("document.getElementById('mensaje').innerText.includes('Importación lista: 3')");
+    assert.match(await js(visible), /^Más/);
   });
   await paso('compartir una foto desde la galería la deja en el borrador', async () => {
     await ir('#/');

@@ -196,6 +196,9 @@ textarea.campo.voz { font: 1.15rem/1.55 var(--voz); field-sizing: content; }
 .reencuentro h2 { font-size: 1rem; }
 .reencuentro .cuerpo { font: 1.12rem/1.6 var(--voz); white-space: pre-wrap; max-height: 15em; overflow: auto; }
 
+.aviso-copia { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--suave); font-size: .92rem; }
+.aviso-copia .boton { flex: none; color: var(--texto); }
+
 /* Domingo */
 .frase { font-size: 1.12rem; line-height: 1.5; }
 .barras { display: grid; gap: 8px; }
@@ -231,6 +234,12 @@ dialog[open] { display: grid; gap: 14px; }
 dialog::backdrop { background: rgb(4 14 17 / .7); }
 
 /* Con el teclado abierto queda poca altura: se guarda todo lo que no es escribir. */
+/* Con el dictado activado son cinco botones: deben caber redondos y sin tocar el borde. */
+@media (max-width: 399px) {
+  .barra-guardar { gap: 6px; }
+  .boton-redondo { flex: none; width: 44px; height: 44px; }
+  .boton-guardar { min-width: 0; min-height: 44px; padding-inline: 6px; }
+}
 @media (max-height: 560px) and (max-width: 899px) {
   body.escribiendo #navegacion, body.escribiendo #camino-semana { display: none; }
   body.escribiendo #campo { min-height: 96px; max-height: calc(100dvh - 160px); }

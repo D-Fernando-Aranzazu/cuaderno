@@ -66,6 +66,7 @@ La app deduce si el chat usa día/mes o mes/día, que depende del celular y no d
 
 En Más, Exportar y copias:
 
+- **Recordatorio de copia.** Escribir muestra un botón cuando hay notas que solo existen en el dispositivo: desde 10 notas la primera vez, y después cada semana si cambiaron al menos 5.
 - **Copia completa.** Un `.zip` con las notas en JSON, las fotos y los audios. Restaura o une cuadernos: ante una nota repetida, gana la editada más tarde.
 - **Solo el texto, en JSON.** Más liviano, sin fotos ni audios.
 - **Markdown por etiqueta.** Descomprime en la bóveda: crea la carpeta `Cuaderno` con un archivo por etiqueta. Una nota con dos etiquetas aparece en los dos archivos. Las fotos y audios van en `Cuaderno/adjuntos`.

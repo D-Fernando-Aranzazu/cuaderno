@@ -19,7 +19,7 @@ export function vistaNota(raiz, _parametros, id) {
   const guardar = intentar(async () => {
     clearTimeout(reloj);
     const texto = campo.value.trim();
-    if (!texto && !almacen.obtener(id).adjuntos.length) { aviso.textContent = 'Una nota vacía no se guarda: se conserva el texto anterior.'; return; }
+    if (!texto && !almacen.obtener(id)?.adjuntos.length) { aviso.textContent = 'Una nota vacía no se guarda: se conserva el texto anterior.'; return; }
     if (texto === guardado) return;
     const antes = guardado;
     guardado = texto;
@@ -71,6 +71,12 @@ export function vistaNota(raiz, _parametros, id) {
   function pintar() {
     const actual = almacen.obtener(id);
     if (!actual) return;
+    // Cambió en otra ventana y aquí no se ha tocado: se muestra lo más reciente.
+    if (actual.texto !== guardado && campo.value.trim() === guardado) {
+      guardado = actual.texto;
+      campo.value = guardado;
+      pintarTareas();
+    }
     fijar.textContent = actual.fijada ? 'Quitar de arriba' : 'Fijar arriba';
     const clavesFotos = actual.adjuntos.map((a) => a.id).join();
     if (clavesFotos !== pintados) { // así un audio que suena no se corta al editar

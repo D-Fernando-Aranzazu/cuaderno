@@ -4,11 +4,12 @@ import * as almacen from '../almacen.js';
 import { ajustes } from '../almacen.js';
 import { guardarArchivos, leerPortapapeles, minutos, verAdjuntos } from '../adjuntos.js';
 import { dibujarCamino } from '../camino.js';
+import { hacerCopia } from '../copia.js';
 import { enCurso, extraer, sugerir, clave } from '../etiquetas.js';
 import { claveDia, esDomingo, haceCuanto, inicioSemana, rangoSemana, sumarDias } from '../fechas.js';
 import { grabar, puedeGrabar } from '../grabadora.js';
 import { crearNota, enBreve } from '../notas.js';
-import { notaVieja, reencuentro, resumenSemana, ultimaCon } from '../resumen.js';
+import { notaVieja, reencuentro, resumenSemana, sinCopia, ultimaCon } from '../resumen.js';
 import { ponerTarea, seguirLista } from '../tareas.js';
 import { avisar, cuerpoNota, h, intentar } from '../ui.js';
 import { crearDictado, hayVoz, vozAceptada } from '../voz.js';
@@ -34,7 +35,9 @@ const PREGUNTAS = [
 let continua = null; // id de la nota que se está continuando
 let guardando = false;
 let adjuntos = []; // fotos y audios del borrador; ya están en el disco
-let adjuntando = Promise.resolve(); // se guarda en fila: «Guardar» espera a las fotos
+let adjuntando = Promise.resolve(); // las fotos se preparan en fila y «Guardar» las espera
+let enFila = 0; // tandas de fotos sin terminar
+let fallaron = 0; // archivos ilegibles mientras «Guardar» esperaba
 let grabacion = null;
 
 function guardarBorrador() {
@@ -52,15 +55,25 @@ function pintarAdjuntos() {
 /** Añade fotos o audios al borrador, de a uno y en orden. */
 export function adjuntar(archivos) {
   if (!archivos.length) return adjuntando;
-  adjuntando = adjuntando.then(intentar(async () => {
+  enFila += 1;
+  adjuntando = adjuntando.then(async () => {
     if (archivos.length > 2) avisar(`Preparando ${archivos.length} archivos`, null, 0);
+    let malos = 0;
+    let motivo = '';
     for (const a of archivos) {
-      adjuntos = [...adjuntos, ...await guardarArchivos([a])];
-      guardarBorrador();
-      pintarAdjuntos();
+      // Una foto dañada no debe impedir que entren las demás.
+      try {
+        const fichas = await guardarArchivos([a]);
+        adjuntos = [...adjuntos, ...fichas];
+        guardarBorrador();
+        pintarAdjuntos();
+      } catch (e) { console.warn(e); malos += 1; motivo = e.name === 'QuotaExceededError' ? 'No queda espacio en el dispositivo.' : e.message; }
     }
-    if (archivos.length > 2) avisar('Listos. Escribe algo o guarda');
-  }));
+    enFila -= 1;
+    fallaron += malos;
+    if (malos) avisar(archivos.length > 1 ? `${malos} de ${archivos.length} archivos no se añadieron. ${motivo}` : motivo, null, 9000);
+    else if (archivos.length > 2) avisar('Listos. Escribe algo o guarda');
+  });
   return adjuntando;
 }
 
@@ -190,7 +203,11 @@ const guardar = intentar(async () => {
   try {
     // Guardar mientras se graba termina el audio y lo incluye.
     await terminarGrabacion();
-    await adjuntando;
+    if (enFila) {
+      fallaron = 0;
+      await adjuntando;
+      if (fallaron) return; // el aviso queda a la vista; tocar Guardar otra vez guarda sin ese archivo
+    }
     // Una tarea vacía al final es solo el resto de haber pulsado Intro.
     const texto = campo.value.replace(/(^|\n)[-*] \[ \]\s*$/, '').trim();
     if (!texto && !adjuntos.length) { campo.focus(); return; }
@@ -200,7 +217,7 @@ const guardar = intentar(async () => {
     // Si se alcanzó a escribir algo más mientras se guardaba, eso se queda en el campo.
     campo.value = campo.value.startsWith(antes) ? campo.value.slice(antes.length).trimStart() : campo.value;
     continua = null;
-    adjuntos = [];
+    adjuntos = adjuntos.filter((a) => !nota.adjuntos.includes(a)); // pudo llegar otra foto entretanto
     alEscribir();
     pintarAdjuntos();
     pintarContinuacion();
@@ -297,6 +314,17 @@ function pintarReencuentro() {
   } else caja.replaceChildren();
 }
 
+function pintarAvisoCopia() {
+  const caja = $('aviso-copia');
+  const n = sinCopia(almacen.vivas(), Number(ajustes.leer('copia', 0)), Date.now());
+  caja.hidden = !n;
+  if (n) {
+    caja.replaceChildren(h('span', {}, `${n} notas existen solo aquí`), h('button', {
+      type: 'button', class: 'boton', onclick: async () => { if (await hacerCopia()) pintarAvisoCopia(); },
+    }, 'Guardar una copia'));
+  }
+}
+
 export function pintar() {
   $('microfono').hidden = !(hayVoz && vozAceptada());
   pintarCamino();
@@ -304,6 +332,7 @@ export function pintar() {
   pintarSugerencias();
   pintarUltima();
   pintarReencuentro();
+  pintarAvisoCopia();
 }
 
 export function iniciar() {
@@ -335,6 +364,10 @@ export function iniciar() {
   // Si se sale de la app, lo grabado hasta ahí queda a salvo en el borrador.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && grabacion) terminarGrabacion().then(() => avisar('La grabación se detuvo al salir de la app. Quedó en tu nota.'));
+  });
+  // Tampoco se graba a escondidas desde otra pantalla.
+  addEventListener('hashchange', () => {
+    if (grabacion && location.hash.replace(/^#\/?/, '')) terminarGrabacion().then(() => avisar('Grabación terminada. Quedó en Escribir.'));
   });
   document.addEventListener('selectionchange', () => { if (document.activeElement === campo) pintarSugerencias(); });
   campo.addEventListener('focus', () => document.body.classList.add('escribiendo'));
