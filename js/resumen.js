@@ -1,0 +1,76 @@
+// Resumen del domingo y notas viejas que reaparecen. Solo cuentas, sin IA.
+import { clave, contar } from './etiquetas.js';
+import { claveDia, haceUnMes, inicioDia, inicioSemana, sumarDias } from './fechas.js';
+
+/** Todo lo que muestra la pantalla del domingo para la semana que contiene `ref`. */
+export function resumenSemana(notas, ref) {
+  const inicio = inicioSemana(ref);
+  const fin = sumarDias(inicio, 7);
+  const semana = notas.filter((n) => n.creada >= inicio && n.creada < fin)
+    .sort((a, b) => a.creada - b.creada);
+  const conteo = contar(semana);
+  const porDia = Array.from({ length: 7 }, (_, i) => {
+    const dia = claveDia(sumarDias(inicio, i));
+    return { dia, total: semana.filter((n) => claveDia(n.creada) === dia).length };
+  });
+  return {
+    inicio,
+    fin,
+    total: semana.length,
+    conteo,
+    porDia,
+    // Una nota con dos etiquetas sale en los dos grupos.
+    grupos: conteo.map((c) => ({
+      ...c, notas: semana.filter((n) => n.etiquetas.some((e) => clave(e) === c.clave)),
+    })),
+    sinEtiqueta: semana.filter((n) => !n.etiquetas.length),
+    abiertas: semana.filter((n) => n.estado === 'abierta'),
+    abiertasAntes: notas.filter((n) => n.estado === 'abierta' && n.creada < inicio).length,
+  };
+}
+
+// Releer una lista de mercado o un teléfono no dice nada: se prefieren ideas.
+const POCO_RELEIBLES = ['compras', 'dato', 'enlace', 'gym', 'borrador'];
+
+/** Notas de hace más de un mes; si las hay, solo las que valen una relectura. */
+export function candidatas(notas, ahora) {
+  const limite = haceUnMes(ahora);
+  const viejas = notas.filter((n) => n.creada < limite);
+  const buenas = viejas.filter((n) => {
+    const sinEnlaces = n.texto.replace(/https?:\/\/\S+/g, '').trim();
+    return sinEnlaces.length >= 60 && !n.etiquetas.some((e) => POCO_RELEIBLES.includes(clave(e)));
+  });
+  return buenas.length ? buenas : viejas;
+}
+
+/** Una nota vieja al azar, distinta de la que ya se está viendo. */
+export function notaVieja(notas, ahora, { evitar = null, azar = Math.random } = {}) {
+  const todas = candidatas(notas, ahora);
+  const otras = todas.filter((n) => n.id !== evitar);
+  const lista = otras.length ? otras : todas;
+  return lista.length ? lista[Math.floor(azar() * lista.length)] : null;
+}
+
+/** La nota que reaparece hoy: primero, si existe, una de esta misma fecha en otro año. */
+export function reencuentro(notas, ahora, azar = Math.random) {
+  const hoy = claveDia(ahora);
+  const aniversario = candidatas(notas, ahora).filter((n) => {
+    const dia = claveDia(n.creada);
+    return dia.slice(5) === hoy.slice(5) && dia !== hoy;
+  });
+  return aniversario.length
+    ? aniversario[Math.floor(azar() * aniversario.length)]
+    : notaVieja(notas, ahora, { azar });
+}
+
+/** Lo último que se anotó con una etiqueta (los pesos de #gym, la idea de #spinoza). */
+export function ultimaCon(notas, etiqueta) {
+  const k = clave(etiqueta);
+  let ultima = null;
+  for (const n of notas) {
+    if ((!ultima || n.creada > ultima.creada) && n.etiquetas.some((e) => clave(e) === k)) ultima = n;
+  }
+  return ultima;
+}
+
+export const diasDesde = (ts, ahora) => Math.round((inicioDia(ahora) - inicioDia(ts)) / 86400000);

@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { contar, enCurso, extraer, sugerir } from '../js/etiquetas.js';
+import { conEtiquetas, crearNota } from '../js/notas.js';
+import { filtrar } from '../js/busqueda.js';
+import { candidatas, notaVieja, reencuentro, resumenSemana, ultimaCon } from '../js/resumen.js';
+import { haceCuanto, haceUnMes, inicioSemana, claveDia } from '../js/fechas.js';
+
+const f = (a, m, d, h = 10) => new Date(a, m - 1, d, h).getTime();
+const nota = (texto, creada, extra = {}) => crearNota(texto, { creada, modificada: creada, ...extra });
+
+test('extrae etiquetas con tildes, eñes y puntuación', () => {
+  assert.deepEqual(extraer('#Spinoza y (#mesa), #año-nuevo. #reflexión #reflexion'),
+    ['spinoza', 'mesa', 'año-nuevo', 'reflexión']);
+});
+test('no confunde enlaces, números ni palabras pegadas con etiquetas', () => {
+  assert.deepEqual(extraer('https://a.co/x?y=#parte #1 correo#no ##no C# #libro/etica'), ['libro/etica']);
+});
+test('contar une formas con y sin tilde', () => {
+  const c = contar([nota('#reflexión', 1), nota('#reflexion', 2), nota('#reflexion #gym', 3)]);
+  assert.deepEqual(c.map((x) => [x.etiqueta, x.total]), [['reflexion', 3], ['gym', 1]]);
+});
+test('sugiere mientras se escribe', () => {
+  const t = 'idea #sp';
+  assert.deepEqual(enCurso(t, t.length), { inicio: 5, parcial: 'sp' });
+  assert.equal(enCurso('idea #sp ', 9), null);
+  const c = contar([nota('#spinoza #mesa #casa', 1)]);
+  assert.deepEqual(sugerir('sp', c).map((x) => x.etiqueta), ['spinoza']);
+  assert.deepEqual(sugerir('esa', c).map((x) => x.etiqueta), ['mesa']);
+});
+test('añadir etiquetas no repite', () => {
+  assert.equal(conEtiquetas('hola #gym', ['#gym', 'mesa']), 'hola #gym #mesa');
+});
+test('búsqueda: sin tildes, varias palabras, etiqueta a medias y estado', () => {
+  const ns = [nota('La razón y el deseo #spinoza', 1), nota('Comprar pan #compras', 2, { estado: 'resuelta' })];
+  assert.equal(filtrar(ns, { consulta: 'deseo RAZON' }).length, 1);
+  assert.equal(filtrar(ns, { consulta: '#spi' }).length, 1);
+  assert.equal(filtrar(ns, { consulta: '#' }).length, 2);
+  assert.equal(filtrar(ns, { consulta: 'pan', estado: 'abierta' }).length, 0);
+});
+test('semana de lunes a domingo, incluidas las 23:59 del domingo', () => {
+  assert.equal(claveDia(inicioSemana(f(2026, 12, 27, 23))), '2026-12-21');
+  const ns = [nota('a #gym #mesa', f(2026, 12, 21, 0)), nota('b #gym', f(2026, 12, 27, 23), { estado: 'resuelta' }),
+    nota('c', f(2026, 12, 23)), nota('fuera #gym', f(2026, 12, 28, 0)), nota('vieja', f(2026, 12, 20, 23))];
+  const r = resumenSemana(ns, f(2026, 12, 27));
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.conteo.map((c) => [c.etiqueta, c.total]), [['gym', 2], ['mesa', 1]]);
+  assert.equal(r.grupos[0].notas.length, 2);
+  assert.equal(r.sinEtiqueta.length, 1);
+  assert.equal(r.abiertas.length, 2);
+  assert.equal(r.abiertasAntes, 1);
+  assert.deepEqual(r.porDia.map((d) => d.total), [1, 0, 1, 0, 0, 0, 1]);
+});
+test('nota vieja: solo de hace más de un mes y prefiere ideas', () => {
+  const hoy = f(2026, 12, 27);
+  assert.equal(notaVieja([nota('nueva', f(2026, 12, 1))], hoy), null);
+  const idea = nota(`Una idea larga ${'x'.repeat(60)}`, f(2026, 5, 1));
+  const ns = [idea, nota('pan #compras', f(2026, 5, 2))];
+  assert.deepEqual(candidatas(ns, hoy), [idea]);
+  assert.equal(notaVieja([ns[1]], hoy), ns[1]);
+  assert.equal(notaVieja(ns, hoy, { evitar: idea.id }), idea);
+});
+test('el reencuentro prefiere el aniversario', () => {
+  const largo = 'y'.repeat(70);
+  const a = nota(largo, f(2025, 12, 27));
+  assert.equal(reencuentro([nota(largo, f(2026, 3, 3)), a, nota(largo, f(2026, 4, 3))], f(2026, 12, 27)), a);
+});
+test('lo último con una etiqueta', () => {
+  const ns = [nota('50 lb #gym', 5), nota('55 lb #gym', 9), nota('x', 20)];
+  assert.equal(ultimaCon(ns, 'gym').texto, '55 lb #gym');
+  assert.equal(ultimaCon(ns, 'nada'), null);
+});
+test('fechas relativas y fin de mes', () => {
+  assert.equal(claveDia(haceUnMes(f(2026, 3, 31))), '2026-02-28');
+  assert.equal(haceCuanto(f(2025, 12, 23), f(2026, 12, 23)), 'hace 1 año');
+  assert.equal(haceCuanto(f(2026, 8, 24), f(2026, 12, 23)), 'hace 3 meses');
+  assert.equal(haceCuanto(f(2026, 12, 9), f(2026, 12, 23)), 'hace 2 semanas');
+});
