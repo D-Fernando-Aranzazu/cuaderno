@@ -1,0 +1,93 @@
+# Cuaderno
+
+Un cuaderno de ideas para una sola persona. Abre con el cursor listo, guarda con un toque, funciona sin internet y no usa IA, cuentas ni notificaciones. Las notas viven solo en el dispositivo.
+
+## Qué hace
+
+- **Escribir.** Un toque guarda. El borrador se conserva aunque se cierre la app. En el computador, `Ctrl + Enter` guarda.
+- **Etiquetas dentro del texto.** `#spinoza #mesa`. Se sugieren mientras escribes. `#Reflexión` y `#reflexion` cuentan como la misma.
+- **Lo último en esa etiqueta.** Al escribir `#gym` aparece tu nota anterior de `#gym`; con `#spinoza`, tu última idea.
+- **Estados.** Abierta (círculo vacío), Para retomar (medio) y Resuelta (lleno). Toca el círculo para cambiarlo.
+- **Buscar.** Palabras sin importar tildes, y `#etiqueta` aunque esté a medias.
+- **Continuar una idea.** Enlaza una nota nueva con la que le dio origen.
+- **Una idea vieja al día.** En Escribir reaparece algo que pensaste hace más de un mes.
+- **Domingo.** Notas por etiqueta, las que más se repiten, las que siguen abiertas y una vieja al azar.
+- **Ordenar.** Las notas sin etiqueta, de a una, para ratos muertos.
+- **Papelera.** Nada se borra sin pasar por ella y no se vacía sola.
+
+## Probarlo en el computador
+
+Necesita [Node.js](https://nodejs.org) 22 o posterior. En Windows, doble clic en `Probar en este computador.bat`. O bien:
+
+```
+npm start
+```
+
+y abre <http://localhost:8734>.
+
+> Las notas pertenecen a la dirección donde se escriben. Lo que anotes en `localhost` no aparece en la versión publicada; pásalo con una copia (Más, Exportar y copias).
+
+## Publicarlo en GitHub Pages
+
+Android solo instala apps servidas por HTTPS, y GitHub Pages lo da gratis. El repositorio debe ser público (en el plan gratuito): se publica **el código, nunca tus notas**.
+
+1. En <https://github.com/new> crea un repositorio llamado `cuaderno`, público y sin archivos iniciales.
+2. En esta carpeta, cambiando `TU_USUARIO`:
+   ```
+   git remote add origin https://github.com/TU_USUARIO/cuaderno.git
+   git push -u origin main
+   ```
+3. En el repositorio: **Settings → Pages → Deploy from a branch → `main` y `/ (root)` → Save**.
+4. En un par de minutos queda en `https://TU_USUARIO.github.io/cuaderno/`.
+
+Elige bien el nombre: si luego cambias la dirección, el celular empieza un cuaderno vacío (recuperable con una copia).
+
+## Instalarlo en Android
+
+1. Abre la dirección en **Chrome**.
+2. Menú de tres puntos, **Añadir a pantalla de inicio**, **Instalar**. También está en Más, Instalar Cuaderno.
+3. Ábrelo una vez con internet. Desde ahí funciona en modo avión.
+
+Al mantener presionado el icono salen accesos directos a Escribir, Buscar y Domingo.
+
+## Traer el chat de WhatsApp
+
+En el chat: tres puntos, **Más**, **Exportar chat**, **Sin archivos**, y elige **Cuaderno** en la lista. Si no aparece, guarda el archivo y ábrelo en Más, Importar de WhatsApp (acepta `.txt` y `.zip`), o pega el texto.
+
+La app deduce si el chat usa día/mes o mes/día, que depende del celular y no del idioma, y muestra las fechas antes de guardar. Importar el mismo chat otra vez no duplica notas. Fotos y audios no se importan.
+
+## Copias y Obsidian
+
+En Más, Exportar y copias:
+
+- **Copia completa (JSON).** Restaura o une cuadernos: ante una nota repetida, gana la editada más tarde.
+- **Markdown por etiqueta.** Descomprime en la bóveda: crea la carpeta `Cuaderno` con un archivo por etiqueta. Una nota con dos etiquetas aparece en los dos archivos.
+- **Markdown por día.** Crea `Diario/Cuaderno/`, con líneas `- 07:40 texto #gym`, para que las consultas de tipo `tag:#gym path:Diario` las encuentren.
+
+**No hay sincronización automática.** Desinstalar la app o borrar los datos del sitio elimina las notas: guarda copias.
+
+## Privacidad
+
+- La página tiene prohibido conectarse con otros sitios (`Content-Security-Policy` en `index.html`).
+- Las notas no van cifradas: las protege el bloqueo del dispositivo.
+- El botón de micrófono es opcional. En Chrome envía el audio a los servidores de Google, y la app lo avisa antes del primer uso. El dictado del teclado es aparte y depende de tu teclado.
+
+## Para modificarlo
+
+HTML, CSS y JavaScript sin dependencias ni compilación.
+
+| Dónde | Qué |
+|---|---|
+| `js/whatsapp.js` | Importador |
+| `js/resumen.js` | Domingo y notas que reaparecen |
+| `js/etiquetas.js`, `js/busqueda.js` | Etiquetas y búsqueda |
+| `js/exportar.js`, `js/zip.js` | JSON, Markdown y ZIP |
+| `js/bd.js`, `js/almacen.js` | IndexedDB y notas en memoria |
+| `js/vistas/` | Una pantalla por archivo |
+| `sw.js` | Modo sin conexión y «Compartir con» |
+
+```
+npm run version-sw       # después de cualquier cambio: avisa al celular que hay versión nueva
+npm test                 # lógica e importador, con los ejemplos de pruebas/ejemplos
+npm run test-navegador   # recorrido completo en Chrome, con perfil temporal
+```
