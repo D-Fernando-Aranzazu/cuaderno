@@ -1,0 +1,8 @@
+# Nunca subir notas personales al repositorio (en GitHub Pages sería público)
+cuaderno-*.json
+cuaderno-*.zip
+*WhatsApp*.txt
+*WhatsApp*.zip
+_chat.txt
+node_modules/
+capturas/
