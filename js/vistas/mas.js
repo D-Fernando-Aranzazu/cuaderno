@@ -1,11 +1,12 @@
 // Más: ordenar, importar, exportar, papelera y preferencias.
+import { archivosDeNotas, registroDe } from '../adjuntos.js';
 import * as almacen from '../almacen.js';
 import { ajustes } from '../almacen.js';
-import { aDiario, aJSON, aMarkdown, leerJSON, porFusionar } from '../exportar.js';
+import { aDiario, aJSON, aMarkdown, leerJSON, nombreAdjunto, porFusionar } from '../exportar.js';
 import { claveDia, haceCuanto } from '../fechas.js';
 import { avisar, descargar, filaNota, h, intentar, preguntar } from '../ui.js';
-import { hayVoz, vozAceptada } from '../voz.js';
-import { crearZip } from '../zip.js';
+import { hayVoz, pedirPermiso, vozAceptada } from '../voz.js';
+import { abrirZip, crearZip } from '../zip.js';
 
 let instalacion = null;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instalacion = e; });
@@ -35,44 +36,66 @@ export function vistaMas(raiz) {
             onclick: () => { ajustes.poner('tema', v); window.aplicarTema(v); pintar(); },
           }, t)))),
       hayVoz ? h('label', { class: 'opcion' }, h('input', {
-        type: 'checkbox', checked: vozAceptada(), onchange: (e) => ajustes.poner('voz', e.target.checked ? 'si' : 'no'),
-      }), h('span', {}, 'Dictar con el navegador', h('br'), h('span', { class: 'nota-suave' }, 'En Chrome, el audio se envía a los servidores de Google. El micrófono de tu teclado no usa esta función.'))) : '',
+        type: 'checkbox', checked: vozAceptada(), onchange: async (e) => { if (e.target.checked) await pedirPermiso(); else ajustes.poner('voz', 'no'); pintar(); },
+      }), h('span', {}, 'Dictar con el navegador', h('br'), h('span', { class: 'nota-suave' }, 'Añade un botón que convierte tu voz en texto. En Chrome, el audio se envía a los servidores de Google. Las notas de voz y el micrófono de tu teclado no usan esta función.'))) : '',
       seguro);
   }
   pintar();
-  navigator.storage?.persisted?.().then((p) => {
+  Promise.all([navigator.storage?.persisted?.(), navigator.storage?.estimate?.()]).then(([p, e]) => {
+    const mb = (e?.usage ?? 0) / 1048576;
     seguro.textContent = `Tus notas están solo en este dispositivo, sin cifrar. ${p
       ? 'El navegador se comprometió a no borrarlas para liberar espacio, pero desinstalar la app o borrar los datos del sitio sí las elimina.'
-      : 'El navegador podría borrarlas si se queda sin espacio: instala la app y guarda copias.'}`;
-  });
+      : 'El navegador podría borrarlas si se queda sin espacio: instala la app y guarda copias.'} Ocupan ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB.`;
+  }).catch(console.error);
   return { pintar };
 }
 
 export function vistaExportar(raiz) {
   const hoy = claveDia(Date.now());
   const archivo = h('input', {
-    type: 'file', accept: '.json,application/json', class: 'campo', 'aria-label': 'Copia en JSON',
+    type: 'file', accept: '.zip,.json,application/zip,application/json', class: 'campo', 'aria-label': 'Copia de Cuaderno',
     onchange: intentar(async () => {
       const f = archivo.files[0];
       if (!f) return;
       archivo.value = '';
-      const { notas, danadas } = leerJSON(await f.text());
+      const esZip = new Uint8Array(await f.slice(0, 1).arrayBuffer())[0] === 0x50;
+      const entradas = new Map(esZip ? (await abrirZip(f)).map((e) => [e.nombre, e.leer]) : []);
+      if (esZip && !entradas.has('cuaderno.json')) throw new Error('Este .zip no es una copia de Cuaderno.');
+      const { notas, danadas } = leerJSON(await (esZip ? await entradas.get('cuaderno.json')() : f).text());
+      // Primero los archivos que falten y después las notas que los usan.
+      const presentes = new Set(await almacen.idsArchivos());
+      for (const a of notas.flatMap((n) => n.adjuntos)) {
+        const leer = entradas.get(`archivos/${nombreAdjunto(a)}`);
+        if (!leer || presentes.has(a.id)) continue;
+        presentes.add(a.id);
+        await almacen.guardarArchivos([await registroDe(a, await leer())]);
+      }
       const cambios = porFusionar(almacen.todas(), notas);
-      if (cambios.length) await almacen.guardar(cambios);
+      await almacen.guardar(cambios);
       avisar(`${cambios.length} notas traídas de la copia; ${notas.length - cambios.length} ya estaban al día.${danadas ? ` ${danadas} dañadas no se pudieron leer.` : ''}`, null, 9000);
     }),
   });
   const zip = (nombre, crear) => intentar(async () => {
     const notas = almacen.vivas();
     if (!notas.length) { avisar('Todavía no hay notas para exportar'); return; }
-    descargar(`${nombre}-${hoy}.zip`, crearZip(crear(notas)), 'application/zip');
+    avisar('Preparando los archivos', null, 0);
+    const adjuntos = (await archivosDeNotas(notas)).map((a) => ({ nombre: `Cuaderno/adjuntos/${a.nombre}`, contenido: a.blob }));
+    descargar(`${nombre}-${hoy}.zip`, await crearZip([...crear(notas), ...adjuntos]), 'application/zip');
+    avisar('Descargado');
   });
   raiz.replaceChildren(h('h1', {}, 'Exportar y copias'),
     h('ul', { class: 'menu' },
-      fila('Guardar copia completa', 'JSON con todo, incluidos los estados y la papelera', intentar(async () => {
-        descargar(`cuaderno-${hoy}.json`, aJSON(almacen.todas()), 'application/json');
+      fila('Guardar copia completa', 'Un .zip con todo: notas, fotos, audios y papelera', intentar(async () => {
+        avisar('Preparando la copia', null, 0);
+        const notas = almacen.todas();
+        const archivos = (await archivosDeNotas(notas)).map((a) => ({ nombre: `archivos/${a.nombre}`, contenido: a.blob }));
+        descargar(`cuaderno-${hoy}.zip`, await crearZip([{ nombre: 'cuaderno.json', contenido: aJSON(notas) }, ...archivos]), 'application/zip');
         ajustes.poner('copia', String(Date.now()));
         avisar('Copia descargada. Guárdala fuera del celular.');
+      })),
+      fila('Solo el texto, en JSON', 'Más liviano, pero sin fotos ni audios', intentar(async () => {
+        descargar(`cuaderno-${hoy}.json`, aJSON(almacen.todas()), 'application/json');
+        avisar('Descargado, sin fotos ni audios');
       })),
       fila('Markdown por etiqueta', 'Un archivo por etiqueta, listo para Obsidian', zip('cuaderno-etiquetas', aMarkdown)),
       fila('Markdown por día', 'Para la carpeta Diario de tu bóveda: tus Temas lo encuentran solos', zip('cuaderno-diario', aDiario))),

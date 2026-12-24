@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { aDiario, aJSON, aMarkdown, leerJSON, nombreArchivo, porFusionar } from '../js/exportar.js';
-import { crearZip, leerZip } from '../js/zip.js';
+import { abrirZip, crearZip, leerZip } from '../js/zip.js';
 import { crearNota } from '../js/notas.js';
 
 const t = new Date(2026, 11, 23, 7, 40).getTime();
@@ -46,14 +46,39 @@ test('Diario: formato de la bóveda, con líneas sangradas', () => {
 });
 test('ZIP: ida y vuelta con tildes', async () => {
   const f = [{ nombre: 'Cuaderno/año.md', contenido: 'ñandú 🚶' }, { nombre: 'b.md', contenido: '' }];
-  assert.deepEqual(await leerZip(crearZip(f)), f);
+  assert.deepEqual(await leerZip(await crearZip(f)), f);
+});
+test('ZIP: fotos y textos juntos, y lectura bajo demanda', async () => {
+  const foto = new Uint8Array(3000).map((_, i) => i % 251);
+  const zip = await crearZip([{ nombre: 'a.txt', contenido: 'hola' }, { nombre: 'f.webp', contenido: new Blob([foto]) }]);
+  const e = await abrirZip(zip);
+  assert.deepEqual(e.map((x) => x.nombre), ['a.txt', 'f.webp']);
+  assert.deepEqual(new Uint8Array(await (await e[1].leer()).arrayBuffer()), foto);
+});
+test('una nota con solo una foto se copia y se exporta', () => {
+  const adjuntos = [{ id: 'k1-a', tipo: 'imagen', mime: 'image/webp', ancho: 10, alto: 5 }];
+  const n = nota('', { adjuntos, fijada: true });
+  assert.deepEqual(leerJSON(aJSON([n])).notas, [n]);
+  assert.match(aMarkdown([n])[0].contenido, /!\[\[cuaderno-k1-a\.webp\]\]/);
+  assert.equal(aDiario([n])[0].contenido, '- 07:40 ![[cuaderno-k1-a.webp]]\n');
+});
+test('las copias de la versión 1 se siguen leyendo', () => {
+  const [n] = leerJSON(JSON.stringify({ app: 'cuaderno', version: 1, notas: [{ id: 'a', texto: 'x #gym', creada: 1 }] })).notas;
+  assert.deepEqual([n.adjuntos, n.fijada, n.etiquetas], [[], false, ['gym']]);
+});
+test('una copia manipulada no cuela adjuntos extraños', () => {
+  const [n] = leerJSON(JSON.stringify({ app: 'cuaderno', notas: [{ id: 'a', texto: 'x', creada: 1, adjuntos: [{ id: '../x', tipo: 'imagen', mime: 'image/png' }, { id: 'b', tipo: 'imagen', mime: 'text/html' }, null] }] })).notas;
+  assert.deepEqual(n.adjuntos, []);
+});
+test('Diario: las tareas quedan en su propia línea', () => {
+  assert.equal(aDiario([nota('- [ ] pan\n- [x] leche')])[0].contenido, '- 07:40\n  - [ ] pan\n  - [x] leche\n');
 });
 test('ZIP: lee entradas comprimidas, como las de WhatsApp', async () => {
   const datos = deflateRawSync(Buffer.from('hola hola hola hola'));
   const n = Buffer.from('chat.txt');
   const loc = Buffer.alloc(30); loc.writeUInt32LE(0x04034b50); loc.writeUInt16LE(8, 8); loc.writeUInt16LE(n.length, 26);
   const cen = Buffer.alloc(46); cen.writeUInt32LE(0x02014b50); cen.writeUInt16LE(8, 10); cen.writeUInt32LE(datos.length, 20); cen.writeUInt16LE(n.length, 28);
-  const fin = Buffer.alloc(22); fin.writeUInt32LE(0x06054b50); fin.writeUInt16LE(1, 10); fin.writeUInt32LE(30 + n.length + datos.length, 16);
+  const fin = Buffer.alloc(22); fin.writeUInt32LE(0x06054b50); fin.writeUInt16LE(1, 10); fin.writeUInt32LE(46 + n.length, 12); fin.writeUInt32LE(30 + n.length + datos.length, 16);
   const zip = new Uint8Array(Buffer.concat([loc, n, datos, cen, n, fin]));
   assert.equal((await leerZip(zip))[0].contenido, 'hola hola hola hola');
   await assert.rejects(() => leerZip(new Uint8Array(50)), /dañado/);

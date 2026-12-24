@@ -2,9 +2,27 @@
 import { clave, contar, extraer } from './etiquetas.js';
 import { claveDia, hora } from './fechas.js';
 import { ESTADOS } from './notas.js';
+import { leerTarea } from './tareas.js';
 
 export function aJSON(notas, ahora = new Date()) {
-  return JSON.stringify({ app: 'cuaderno', version: 1, exportado: ahora.toISOString(), notas }, null, 2);
+  return JSON.stringify({ app: 'cuaderno', version: 2, exportado: ahora.toISOString(), notas }, null, 2);
+}
+
+const EXTENSIONES = {
+  'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif',
+  'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/aac': 'aac', 'audio/wav': 'wav',
+};
+/** Nombre de una foto o audio dentro de las copias y de la bóveda. */
+export const nombreAdjunto = (a) => `cuaderno-${a.id}.${EXTENSIONES[a.mime] ?? 'bin'}`;
+
+/** Solo deja pasar adjuntos con la forma esperada. */
+function leerAdjuntos(lista) {
+  const medida = (x) => (Number.isFinite(x) && x > 0 ? x : undefined);
+  return (Array.isArray(lista) ? lista : [])
+    .filter((a) => a && /^[\w-]{1,80}$/.test(a.id) && ['imagen', 'audio'].includes(a.tipo) && Object.hasOwn(EXTENSIONES, a.mime))
+    .map((a) => JSON.parse(JSON.stringify({
+      id: a.id, tipo: a.tipo, mime: a.mime, ancho: medida(a.ancho), alto: medida(a.alto), duracion: medida(a.duracion),
+    })));
 }
 
 /** Valida una copia. Rechaza el archivo entero si no es de Cuaderno. */
@@ -16,7 +34,7 @@ export function leerJSON(texto) {
   }
   const numero = (x) => Number.isFinite(x) && Math.abs(x) <= 8.64e15;
   const validas = datos.notas.filter((n) => n && typeof n.id === 'string' && n.id
-    && typeof n.texto === 'string' && n.texto.trim() && numero(n.creada));
+    && typeof n.texto === 'string' && (n.texto.trim() || leerAdjuntos(n.adjuntos).length) && numero(n.creada));
   return {
     danadas: datos.notas.length - validas.length,
     notas: validas.map((n) => ({
@@ -27,6 +45,8 @@ export function leerJSON(texto) {
       creada: n.creada,
       modificada: numero(n.modificada) ? n.modificada : n.creada,
       origen: typeof n.origen === 'string' ? n.origen : 'app',
+      adjuntos: leerAdjuntos(n.adjuntos),
+      fijada: n.fijada === true,
       continua: typeof n.continua === 'string' ? n.continua : null,
       borrada: numero(n.borrada) ? n.borrada : null,
     })),
@@ -54,7 +74,7 @@ function notaEnMarkdown(n, archivoDe) {
     lineas.push(`**Continúa:** [[${o.archivo}#^${o.bloque}|una idea del ${o.dia}]]`);
   }
   // El identificador de bloque va separado por líneas en blanco, como pide Obsidian.
-  return [...lineas, '', n.texto, '', `^${idBloque(n)}`, ''].join('\n');
+  return [...lineas, '', ...(n.texto ? [n.texto, ''] : []), ...n.adjuntos.flatMap((a) => [`![[${nombreAdjunto(a)}]]`, '']), `^${idBloque(n)}`, ''].join('\n');
 }
 
 /** Un archivo .md por etiqueta, más «sin-etiqueta.md» y un índice. */
@@ -101,7 +121,10 @@ export function aDiario(notas) {
   const dias = new Map();
   for (const n of [...notas].sort((a, b) => a.creada - b.creada)) {
     const d = claveDia(n.creada);
-    dias.set(d, [...(dias.get(d) ?? []), `- ${hora(n.creada)} ${n.texto.replace(/\n/g, '\n  ')}`]);
+    const cuerpo = [...(n.texto ? n.texto.split('\n') : []), ...n.adjuntos.map((a) => `![[${nombreAdjunto(a)}]]`)];
+    // Una tarea debe empezar su propia línea para que Obsidian la reconozca.
+    const separar = leerTarea(cuerpo[0]) ? '\n  ' : ' ';
+    dias.set(d, [...(dias.get(d) ?? []), `- ${hora(n.creada)}${separar}${cuerpo.join('\n  ')}`]);
   }
   return [...dias].map(([d, lineas]) => ({
     nombre: `Diario/Cuaderno/${d} cuaderno.md`, contenido: `${lineas.join('\n')}\n`,
