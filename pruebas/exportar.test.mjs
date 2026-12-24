@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { deflateRawSync } from 'node:zlib';
+import { aDiario, aJSON, aMarkdown, leerJSON, nombreArchivo, porFusionar } from '../js/exportar.js';
+import { crearZip, leerZip } from '../js/zip.js';
+import { crearNota } from '../js/notas.js';
+
+const t = new Date(2026, 11, 23, 7, 40).getTime();
+const nota = (texto, extra = {}) => crearNota(texto, { creada: t, modificada: t, ...extra });
+
+test('JSON: ida y vuelta sin pérdidas', () => {
+  const ns = [nota('Hola «mundo»\n#gym'), nota('b', { estado: 'resuelta', borrada: t })];
+  assert.deepEqual(leerJSON(aJSON(ns)).notas, ns);
+});
+test('JSON: rechaza archivos ajenos y aparta notas dañadas', () => {
+  assert.throws(() => leerJSON('{'), /JSON válido/);
+  assert.throws(() => leerJSON('{"notas":[]}'), /no es una copia/);
+  const r = leerJSON(JSON.stringify({ app: 'cuaderno', notas: [{ id: 'a' }, { id: 'b', texto: 'x', creada: 1, estado: 'constructor' }] }));
+  assert.equal(r.danadas, 1);
+  assert.equal(r.notas[0].estado, 'abierta');
+});
+test('fusionar: gana la edición más reciente', () => {
+  const a = nota('a', { id: '1' });
+  const nueva = { ...a, texto: 'b', modificada: t + 1 };
+  assert.deepEqual(porFusionar([a], [nueva, nota('c', { id: '2' })]).map((n) => n.id), ['1', '2']);
+  assert.deepEqual(porFusionar([nueva], [a]), []);
+});
+test('Markdown: un archivo por etiqueta, con enlaces entre ideas', () => {
+  const a = nota('origen #spinoza', { id: 'aaa' });
+  const b = nota('sigue #spinoza #mesa', { id: 'bbb', continua: 'aaa' });
+  const m = new Map(aMarkdown([a, b, nota('suelta')]).map((x) => [x.nombre, x.contenido]));
+  assert.deepEqual([...m.keys()].sort(), ['Cuaderno/indice.md', 'Cuaderno/mesa.md', 'Cuaderno/sin-etiqueta.md', 'Cuaderno/spinoza.md']);
+  assert.match(m.get('Cuaderno/mesa.md'), /\[\[spinoza#\^n-aaa\|una idea del 2026-12-23\]\]/);
+  assert.match(m.get('Cuaderno/spinoza.md'), /\n\n\^n-aaa\n/);
+});
+test('Markdown: nombres válidos y sin choques', () => {
+  assert.equal(nombreArchivo('libro/etica'), 'libro-etica');
+  assert.equal(nombreArchivo('aux'), 'aux_');
+  const nombres = aMarkdown([nota('#a/b #a-b #indice')]).map((x) => x.nombre.toLowerCase());
+  assert.equal(new Set(nombres).size, nombres.length);
+});
+test('Diario: formato de la bóveda, con líneas sangradas', () => {
+  const [d] = aDiario([nota('#gym Push\n50 lb')]);
+  assert.equal(d.nombre, 'Diario/Cuaderno/2026-12-23 cuaderno.md');
+  assert.equal(d.contenido, '- 07:40 #gym Push\n  50 lb\n');
+});
+test('ZIP: ida y vuelta con tildes', async () => {
+  const f = [{ nombre: 'Cuaderno/año.md', contenido: 'ñandú 🚶' }, { nombre: 'b.md', contenido: '' }];
+  assert.deepEqual(await leerZip(crearZip(f)), f);
+});
+test('ZIP: lee entradas comprimidas, como las de WhatsApp', async () => {
+  const datos = deflateRawSync(Buffer.from('hola hola hola hola'));
+  const n = Buffer.from('chat.txt');
+  const loc = Buffer.alloc(30); loc.writeUInt32LE(0x04034b50); loc.writeUInt16LE(8, 8); loc.writeUInt16LE(n.length, 26);
+  const cen = Buffer.alloc(46); cen.writeUInt32LE(0x02014b50); cen.writeUInt16LE(8, 10); cen.writeUInt32LE(datos.length, 20); cen.writeUInt16LE(n.length, 28);
+  const fin = Buffer.alloc(22); fin.writeUInt32LE(0x06054b50); fin.writeUInt16LE(1, 10); fin.writeUInt32LE(30 + n.length + datos.length, 16);
+  const zip = new Uint8Array(Buffer.concat([loc, n, datos, cen, n, fin]));
+  assert.equal((await leerZip(zip))[0].contenido, 'hola hola hola hola');
+  await assert.rejects(() => leerZip(new Uint8Array(50)), /dañado/);
+});
