@@ -95,3 +95,18 @@ test('las notas conservan fecha, orden, etiquetas y estado elegido', () => {
   assert.equal(a.estado, 'retomar');
   assert.equal(a.origen, 'whatsapp');
 });
+
+test('chat con archivos: la foto se une a su pie y conserva el mismo id', () => {
+  const sin = '13/1/25, 8:00 - Yo: <Multimedia omitido>\nEl boceto\n13/1/25, 8:05 - Yo: <Multimedia omitido>';
+  const con = '13/1/25, 8:00 - Yo: IMG-1.jpg (archivo adjunto)\nEl boceto\n13/1/25, 8:05 - Yo: PTT-2.opus (archivo adjunto)\n13/1/25, 8:06 - Yo: VID-3.mp4 (archivo adjunto)';
+  const a = leer(sin);
+  const b = leer(con, { archivos: new Set(['IMG-1.jpg', 'PTT-2.opus']) });
+  assert.deepEqual(b.mensajes.map((m) => [m.texto, m.archivo]), [['El boceto', 'IMG-1.jpg'], ['', 'PTT-2.opus']]);
+  assert.equal(b.omitidos.multimedia, 1);
+  assert.equal(aNotas(a.mensajes)[0].id, aNotas(b.mensajes)[0].id);
+});
+
+test('iPhone con archivos', () => {
+  const r = leer('[13/1/25, 8:00:00] Yo: \u200e<adjunto: 0001-PHOTO.jpg>', { archivos: new Set(['0001-PHOTO.jpg']) });
+  assert.equal(r.mensajes[0].archivo, '0001-PHOTO.jpg');
+});

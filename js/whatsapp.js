@@ -19,7 +19,7 @@ const WEB = new RegExp(String.raw`^\[${HORA},\s*${FECHA_CORTA}\]\s?(.*)$`, 'i');
 
 const INVISIBLES = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const SIN_ARCHIVO = /^<?(?:.*\s)?(?:multimedia|imagen|audio|v[ií]deo|sticker|gif|documento|tarjeta de contacto|media|image|document|contact card)\s+(?:omitid[oa]|omitted)>?$/i;
-const ADJUNTO = /^(?:.+\.\w{2,5}\s+\((?:archivo adjunto|file attached)\)|<(?:adjunto|attached):.+>|null)$/i;
+const ADJUNTO = /^(?:(.+\.\w{2,5})\s+\((?:archivo adjunto|file attached)\)|<(?:adjunto|attached):\s*(.+)>|null)$/i;
 const ELIMINADO = /^(?:eliminaste este mensaje|se eliminó este mensaje|este mensaje fue eliminado|you deleted this message|this message was deleted)\.?$/i;
 const EDITADO = /\s*<(?:se editó este mensaje|este mensaje fue editado|this message was edited)\.?>\s*$/i;
 
@@ -109,8 +109,9 @@ function deducirOrden(partes, ahora) {
 /**
  * Lee un chat. No descarta nada en silencio: lo que no se vuelve mensaje queda contado.
  * opciones.orden: 'auto' | 'dma' | 'mda'
+ * opciones.archivos: nombres de fotos y audios disponibles (chat exportado con archivos)
  */
-export function leerChat(texto, { orden = 'auto', ahora = Date.now() } = {}) {
+export function leerChat(texto, { orden = 'auto', ahora = Date.now(), archivos = new Set() } = {}) {
   const lineas = texto.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(INVISIBLES, ''));
   const cabeceras = lineas.map(leerCabecera);
   const deducido = deducirOrden(cabeceras.filter(Boolean), ahora);
@@ -140,10 +141,13 @@ export function leerChat(texto, { orden = 'auto', ahora = Date.now() } = {}) {
   for (const { fecha, autor, lineas: cuerpo } of crudos) {
     const primera = cuerpo[0].trim();
     // Foto o audio: se quita el aviso, pero se conserva el pie de foto.
-    const esArchivo = SIN_ARCHIVO.test(primera) || ADJUNTO.test(primera);
+    const adjunto = ADJUNTO.exec(primera);
+    const esArchivo = Boolean(adjunto) || SIN_ARCHIVO.test(primera);
+    const nombre = (adjunto?.[1] ?? adjunto?.[2])?.trim();
+    const archivo = archivos.has(nombre) ? nombre : null;
     const contenido = (esArchivo ? cuerpo.slice(1) : cuerpo).join('\n').replace(EDITADO, '').trim();
     if (ELIMINADO.test(contenido)) eliminados += 1;
-    else if (contenido) mensajes.push({ fecha, autor, texto: contenido });
+    else if (contenido || archivo) mensajes.push({ fecha, autor, texto: contenido, archivo });
     else if (esArchivo) multimedia += 1;
   }
   return {
@@ -176,9 +180,9 @@ function huella(t) {
 export function aNotas(mensajes, { estado = 'abierta', etiqueta = '' } = {}) {
   const repetidos = new Map();
   const porMinuto = new Map();
-  return mensajes.map(({ fecha, texto }) => {
+  return mensajes.map(({ fecha, texto, archivo }) => {
     const minuto = Math.floor(fecha / 60000);
-    const base = `${minuto}|${texto}`;
+    const base = `${minuto}|${texto || `<${archivo}>`}`;
     const vez = repetidos.get(base) ?? 0;
     repetidos.set(base, vez + 1);
     // Varios mensajes en el mismo minuto conservan su orden con milisegundos.
