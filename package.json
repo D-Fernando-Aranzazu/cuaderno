@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node herramientas/servidor.mjs",
     "test": "node --test \"pruebas/*.test.mjs\"",
+    "test-navegador": "node pruebas/navegador.mjs",
     "version-sw": "node herramientas/version.mjs"
   }
 }
