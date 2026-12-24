@@ -2,6 +2,8 @@
 
 Un cuaderno de ideas para una sola persona. Abre con el cursor listo, guarda con un toque, funciona sin internet y no usa IA, cuentas ni notificaciones. Las notas viven solo en el dispositivo.
 
+**Abrir la app:** <https://d-fernando-aranzazu.github.io/cuaderno/>
+
 ## Qué hace
 
 - **Escribir.** Un toque guarda. El borrador se conserva aunque se cierre la app. En el computador, `Ctrl + Enter` guarda.
