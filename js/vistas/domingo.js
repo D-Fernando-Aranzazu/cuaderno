@@ -1,4 +1,5 @@
 // El domingo: leer la semana sin prisa y dejar una sola idea encendida.
+import { miniatura } from '../adjuntos.js';
 import * as almacen from '../almacen.js';
 import { ajustes } from '../almacen.js';
 import { dibujarCamino } from '../camino.js';
@@ -62,6 +63,8 @@ export function vistaDomingo(raiz, parametros) {
         h('div', { class: 'barras' }, r.conteo.slice(0, 8).map((c) =>
           h('a', { href: `#/notas?etiqueta=${encodeURIComponent(c.etiqueta)}` },
             h('span', {}, `#${c.etiqueta}`), h('progress', { max: maximo, value: c.total, 'aria-hidden': 'true' }), h('span', {}, String(c.total)))))) : '',
+      r.fotos.length ? h('div', { class: 'bloque' }, h('h2', {}, 'Lo que viste'), h('div', { class: 'galeria' }, r.fotos.slice(0, 12).map(({ nota, foto }) =>
+        h('a', { href: `#/nota/${encodeURIComponent(nota.id)}`, 'aria-label': 'Abrir la nota de esta foto' }, miniatura(foto))))) : '',
       r.abiertas.length ? h('div', { class: 'bloque' }, h('h2', {}, `Siguen abiertas (${r.abiertas.length})`),
         h('p', { class: 'nota-suave' }, 'Toca el círculo para dejarlas para retomar o resueltas.'),
         h('ul', {}, r.abiertas.map((n) => filaNota(n, { conDia: true })))) : '',

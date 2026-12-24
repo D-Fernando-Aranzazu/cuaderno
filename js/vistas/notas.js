@@ -1,7 +1,8 @@
 // Lista con búsqueda instantánea. El campo de búsqueda no se vuelve a crear al
 // filtrar, para que el cursor no salte.
 import * as almacen from '../almacen.js';
-import { filtrar } from '../busqueda.js';
+import { miniatura } from '../adjuntos.js';
+import { TIPOS, filtrar } from '../busqueda.js';
 import { contar, clave } from '../etiquetas.js';
 import { desdeClave, inicioDia, nombreDia } from '../fechas.js';
 import { ESTADOS, ORDEN_ESTADOS } from '../notas.js';
@@ -14,6 +15,7 @@ export function vistaNotas(raiz, parametros) {
     consulta: parametros.get('q') ?? '',
     estado: parametros.get('estado') ?? '',
     etiqueta: parametros.get('etiqueta') ?? '',
+    tipo: Object.hasOwn(TIPOS, parametros.get('tipo')) ? parametros.get('tipo') : '',
     dia: desdeClave(parametros.get('dia')) ? parametros.get('dia') : '',
   };
   let visibles = PAGINA;
@@ -34,7 +36,7 @@ export function vistaNotas(raiz, parametros) {
     visibles = PAGINA;
     const p = new URLSearchParams();
     if (filtro.consulta) p.set('q', filtro.consulta);
-    ['estado', 'etiqueta', 'dia'].forEach((k) => filtro[k] && p.set(k, filtro[k]));
+    ['estado', 'tipo', 'etiqueta', 'dia'].forEach((k) => filtro[k] && p.set(k, filtro[k]));
     // Se anota en la dirección para que «atrás» devuelva a la misma búsqueda.
     history.replaceState(null, '', `#/notas${p.size ? `?${p}` : ''}`);
     pintar();
@@ -42,16 +44,21 @@ export function vistaNotas(raiz, parametros) {
 
   function pintar() {
     const vivas = almacen.vivas();
-    const { estado, ...sinEstado } = filtro;
+    const { estado, tipo, ...sinEstado } = filtro;
     const base = filtrar(vivas, sinEstado);
-    const halladas = estado ? base.filter((n) => n.estado === estado) : base;
+    const halladas = base.filter((n) => (!estado || n.estado === estado) && (!tipo || TIPOS[tipo].prueba(n)));
 
     const foco = document.activeElement?.dataset?.filtro;
-    estados.replaceChildren(...['', ...ORDEN_ESTADOS].map((e) => h('button', {
-      type: 'button', class: 'etiqueta', 'aria-pressed': String(estado === e), 'data-filtro': `e:${e}`,
-      onclick: () => cambiar({ estado: e }),
+    const contenidos = Object.entries(TIPOS).map(([k, t]) => ({ k, ...t, total: base.filter(t.prueba).length })).filter((t) => t.total || t.k === tipo);
+    estados.replaceChildren(...['', ...ORDEN_ESTADOS.filter((e) => e === estado || base.some((n) => n.estado === e))].map((e) => h('button', {
+      type: 'button', class: 'etiqueta', 'aria-pressed': String(estado === e && (e !== '' || !tipo)), 'data-filtro': `e:${e}`,
+      onclick: () => cambiar(e ? { estado: estado === e ? '' : e } : { estado: '', tipo: '' }),
     }, e && h('span', { class: `marca ${e}` }), e ? ESTADOS[e] : 'Todas',
-    h('small', {}, String(e ? base.filter((n) => n.estado === e).length : base.length)))));
+    h('small', {}, String(e ? base.filter((n) => n.estado === e).length : base.length)))),
+    ...contenidos.map((t) => h('button', {
+      type: 'button', class: 'etiqueta', 'aria-pressed': String(t.k === tipo), 'data-filtro': `c:${t.k}`,
+      onclick: () => cambiar({ tipo: t.k === tipo ? '' : t.k }),
+    }, t.nombre, h('small', {}, String(t.total)))));
 
     const conteo = contar(vivas);
     const activa = conteo.find((c) => c.clave === clave(filtro.etiqueta));
@@ -66,14 +73,22 @@ export function vistaNotas(raiz, parametros) {
     if (filtro.dia) etiquetas.hidden = false;
     if (foco) raiz.querySelector(`[data-filtro="${CSS.escape(foco)}"]`)?.focus();
 
-    const filtrando = filtro.consulta.trim() || estado || filtro.etiqueta || filtro.dia;
+    const filtrando = filtro.consulta.trim() || estado || tipo || filtro.etiqueta || filtro.dia;
     cuenta.hidden = !filtrando || !halladas.length;
     cuenta.textContent = `${halladas.length} ${halladas.length === 1 ? 'nota' : 'notas'}`;
 
     const bloques = [];
     let dia = null;
     let ul;
-    for (const n of halladas.slice(0, visibles)) {
+    const fijadas = filtrando ? [] : halladas.filter((n) => n.fijada);
+    if (fijadas.length) bloques.push(h('h2', {}, 'Fijadas'), h('ul', {}, fijadas.map((n) => filaNota(n, { conDia: true }))));
+    // Las fotos se ven mejor juntas que en lista: cada una abre su nota.
+    if (tipo === 'foto') {
+      bloques.push(h('div', { class: 'galeria' }, halladas.slice(0, visibles).flatMap((n) => n.adjuntos.filter((a) => a.tipo === 'imagen').map((a) =>
+        h('a', { href: `#/nota/${encodeURIComponent(n.id)}`, 'aria-label': `Foto de ${nombreDia(n.creada)}` }, miniatura(a))))));
+    }
+    for (const n of tipo === 'foto' ? [] : halladas.slice(0, visibles)) {
+      if (fijadas.includes(n)) continue;
       if (inicioDia(n.creada) !== dia) {
         dia = inicioDia(n.creada);
         ul = h('ul');

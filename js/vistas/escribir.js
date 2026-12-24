@@ -2,13 +2,16 @@
 // sobrevive aunque Android cierre la app a mitad de una frase.
 import * as almacen from '../almacen.js';
 import { ajustes } from '../almacen.js';
+import { guardarArchivos, leerPortapapeles, minutos, verAdjuntos } from '../adjuntos.js';
 import { dibujarCamino } from '../camino.js';
 import { enCurso, extraer, sugerir, clave } from '../etiquetas.js';
 import { claveDia, esDomingo, haceCuanto, inicioSemana, rangoSemana, sumarDias } from '../fechas.js';
-import { crearNota } from '../notas.js';
+import { grabar, puedeGrabar } from '../grabadora.js';
+import { crearNota, enBreve } from '../notas.js';
 import { notaVieja, reencuentro, resumenSemana, ultimaCon } from '../resumen.js';
-import { avisar, h, intentar, moverAPapelera, textoVivo } from '../ui.js';
-import { crearDictado, hayVoz, pedirPermiso, vozAceptada } from '../voz.js';
+import { ponerTarea, seguirLista } from '../tareas.js';
+import { avisar, cuerpoNota, h, intentar } from '../ui.js';
+import { crearDictado, hayVoz, vozAceptada } from '../voz.js';
 
 const $ = (id) => document.getElementById(id);
 const campo = $('campo');
@@ -30,11 +33,77 @@ const PREGUNTAS = [
 
 let continua = null; // id de la nota que se está continuando
 let guardando = false;
+let adjuntos = []; // fotos y audios del borrador; ya están en el disco
+let adjuntando = Promise.resolve(); // se guarda en fila: «Guardar» espera a las fotos
+let grabacion = null;
 
 function guardarBorrador() {
   ajustes.poner('borrador', campo.value || null);
-  ajustes.poner('borrador-continua', campo.value || continua ? continua : null);
+  ajustes.poner('borrador-continua', continua);
+  ajustes.poner('borrador-adjuntos', adjuntos.length ? JSON.stringify(adjuntos) : null);
 }
+
+function pintarAdjuntos() {
+  $('adjuntos-borrador').replaceChildren(verAdjuntos(adjuntos, {
+    alQuitar: (a) => { adjuntos = adjuntos.filter((x) => x.id !== a.id); guardarBorrador(); pintarAdjuntos(); },
+  }) ?? '');
+}
+
+/** Añade fotos o audios al borrador, de a uno y en orden. */
+export function adjuntar(archivos) {
+  if (!archivos.length) return adjuntando;
+  adjuntando = adjuntando.then(intentar(async () => {
+    if (archivos.length > 2) avisar(`Preparando ${archivos.length} archivos`, null, 0);
+    for (const a of archivos) {
+      adjuntos = [...adjuntos, ...await guardarArchivos([a])];
+      guardarBorrador();
+      pintarAdjuntos();
+    }
+    if (archivos.length > 2) avisar('Listos. Escribe algo o guarda');
+  }));
+  return adjuntando;
+}
+
+function insertar(texto) {
+  campo.setRangeText(texto, campo.selectionStart, campo.selectionEnd, 'end');
+  campo.focus();
+  alEscribir();
+}
+
+const pegar = intentar(async () => {
+  const { archivos, texto } = await leerPortapapeles();
+  if (archivos.length) await adjuntar(archivos);
+  else if (texto) insertar(texto);
+  else avisar('No hay nada copiado');
+});
+
+async function terminarGrabacion({ descartar = false } = {}) {
+  if (!grabacion) return;
+  const actual = grabacion;
+  grabacion = null;
+  $('voz').setAttribute('aria-pressed', 'false');
+  $('voz').setAttribute('aria-label', 'Grabar nota de voz');
+  $('grabando').hidden = true;
+  if (descartar) { await actual.cancelar(); return; }
+  const archivo = await actual.detener();
+  if (archivo) await adjuntar([archivo]);
+}
+
+let empezando = false;
+export const alternarGrabacion = intentar(async () => {
+  if (grabacion) { await terminarGrabacion(); return; }
+  if (empezando) return;
+  empezando = true;
+  try {
+    const tiempo = h('span', {}, '0:00');
+    grabacion = await grabar((s) => { tiempo.textContent = minutos(s); });
+    $('voz').setAttribute('aria-pressed', 'true');
+    $('voz').setAttribute('aria-label', 'Terminar la grabación');
+    $('grabando').replaceChildren(h('span', { class: 'luz' }), h('span', {}, 'Grabando '), tiempo,
+      h('button', { type: 'button', class: 'boton texto', onclick: intentar(() => terminarGrabacion({ descartar: true })) }, 'Descartar'));
+    $('grabando').hidden = false;
+  } finally { empezando = false; }
+});
 
 function pintarCamino(nueva = false) {
   $('camino-semana').replaceChildren(dibujarCamino(resumenSemana(almacen.vivas(), Date.now()).porDia, { nueva }));
@@ -45,7 +114,7 @@ function pintarContinuacion() {
   $('continuacion').hidden = !origen;
   if (!origen) { continua = null; return; }
   $('continuacion').replaceChildren(
-    h('p', {}, origen.texto),
+    h('p', {}, enBreve(origen)),
     h('button', {
       type: 'button', class: 'boton texto',
       onclick: () => { continua = null; guardarBorrador(); pintarContinuacion(); campo.focus(); },
@@ -65,6 +134,11 @@ function ponerEtiqueta(etiqueta) {
   alEscribir();
 }
 
+function ponerTexto({ texto, cursor }) {
+  campo.value = texto;
+  campo.setSelectionRange(cursor, cursor);
+}
+
 function pintarSugerencias() {
   const conocidas = almacen.etiquetasConocidas();
   const parcial = enCurso(campo.value, campo.selectionStart);
@@ -72,7 +146,12 @@ function pintarSugerencias() {
   const lista = parcial
     ? sugerir(parcial.parcial, conocidas, 10)
     : conocidas.filter((e) => !puestas.has(e.clave)).slice(0, 12);
-  $('sugerencias').replaceChildren(...lista.map((e) => h('button', {
+  const tarea = h('button', {
+    type: 'button', class: 'etiqueta', 'aria-label': 'Hacer lista de pendientes',
+    onpointerdown: (ev) => ev.preventDefault(),
+    onclick: () => { ponerTexto(ponerTarea(campo.value, campo.selectionStart)); campo.focus(); alEscribir(); },
+  }, h('span', { class: 'casilla' }), 'Lista');
+  $('sugerencias').replaceChildren(...(parcial ? [] : [tarea]), ...lista.map((e) => h('button', {
     type: 'button', class: 'etiqueta',
     onpointerdown: (ev) => ev.preventDefault(), // no cierra el teclado
     onclick: () => ponerEtiqueta(e.etiqueta),
@@ -96,7 +175,7 @@ function pintarUltima() {
   if (!hallada) { caja.replaceChildren(); return; }
   caja.replaceChildren(h('button', {
     type: 'button', class: 'ultima', onclick: () => { location.hash = `#/nota/${encodeURIComponent(hallada.n.id)}`; },
-  }, h('strong', {}, `Lo último en #${hallada.e}, ${haceCuanto(hallada.n.creada)}`), h('span', {}, hallada.n.texto)));
+  }, h('strong', {}, `Lo último en #${hallada.e}, ${haceCuanto(hallada.n.creada)}`), h('span', {}, enBreve(hallada.n))));
 }
 
 function alEscribir() {
@@ -106,25 +185,33 @@ function alEscribir() {
 }
 
 const guardar = intentar(async () => {
-  const texto = campo.value.trim();
   if (guardando) return;
-  if (!texto) { campo.focus(); return; }
   guardando = true;
   try {
-    const nota = crearNota(texto, { continua });
+    // Guardar mientras se graba termina el audio y lo incluye.
+    await terminarGrabacion();
+    await adjuntando;
+    // Una tarea vacía al final es solo el resto de haber pulsado Intro.
+    const texto = campo.value.replace(/(^|\n)[-*] \[ \]\s*$/, '').trim();
+    if (!texto && !adjuntos.length) { campo.focus(); return; }
+    const nota = crearNota(texto, { continua, adjuntos });
     const antes = campo.value;
     await almacen.guardar(nota);
     // Si se alcanzó a escribir algo más mientras se guardaba, eso se queda en el campo.
     campo.value = campo.value.startsWith(antes) ? campo.value.slice(antes.length).trimStart() : campo.value;
     continua = null;
+    adjuntos = [];
     alEscribir();
+    pintarAdjuntos();
     pintarContinuacion();
     pintarCamino(true);
     navigator.vibrate?.(12);
     avisar('Guardada', {
       texto: 'Deshacer',
       accion: intentar(async () => {
-        await almacen.eliminar([nota.id]);
+        await almacen.eliminar([nota.id], { conservarArchivos: true });
+        adjuntos = [...nota.adjuntos, ...adjuntos];
+        pintarAdjuntos();
         campo.value = campo.value ? `${nota.texto}\n${campo.value}` : nota.texto;
         continua = nota.continua;
         alEscribir();
@@ -167,7 +254,8 @@ function notaDeHoy() {
 export function tarjetaVieja(n, alPedirOtra) {
   return h('article', { class: 'reencuentro' },
     h('h2', {}, `Pensabas esto ${haceCuanto(n.creada)}`),
-    h('div', { class: 'cuerpo' }, textoVivo(n.texto)),
+    n.texto && h('div', { class: 'cuerpo' }, cuerpoNota(n)),
+    verAdjuntos(n.adjuntos),
     h('div', { class: 'acciones' },
       h('button', { type: 'button', class: 'boton', onclick: () => continuar(n.id) }, 'Continuar la idea'),
       h('button', { type: 'button', class: 'boton texto', onclick: alPedirOtra }, 'Otra'),
@@ -210,6 +298,7 @@ function pintarReencuentro() {
 }
 
 export function pintar() {
+  $('microfono').hidden = !(hayVoz && vozAceptada());
   pintarCamino();
   pintarContinuacion();
   pintarSugerencias();
@@ -226,9 +315,27 @@ export function iniciar() {
   }
   if (campo.value) guardarBorrador();
   continua = ajustes.leer('borrador-continua');
+  adjuntos = almacen.adjuntosBorrador();
+  pintarAdjuntos();
   campo.placeholder = PREGUNTAS[Math.floor(Date.now() / 86400000) % PREGUNTAS.length];
 
-  campo.addEventListener('input', alEscribir);
+  campo.addEventListener('input', (e) => {
+    if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph' || e.data === '\n') {
+      const seguida = seguirLista(campo.value, campo.selectionStart);
+      if (seguida) ponerTexto(seguida);
+    }
+    alEscribir();
+  });
+  $('foto').addEventListener('click', () => $('elegir-foto').click());
+  $('elegir-foto').addEventListener('change', () => { adjuntar([...$('elegir-foto').files]); $('elegir-foto').value = ''; });
+  $('pegar').addEventListener('pointerdown', (e) => e.preventDefault());
+  $('pegar').addEventListener('click', pegar);
+  $('voz').hidden = !puedeGrabar;
+  $('voz').addEventListener('click', alternarGrabacion);
+  // Si se sale de la app, lo grabado hasta ahí queda a salvo en el borrador.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && grabacion) terminarGrabacion().then(() => avisar('La grabación se detuvo al salir de la app. Quedó en tu nota.'));
+  });
   document.addEventListener('selectionchange', () => { if (document.activeElement === campo) pintarSugerencias(); });
   campo.addEventListener('focus', () => document.body.classList.add('escribiendo'));
   campo.addEventListener('blur', () => document.body.classList.remove('escribiendo'));
@@ -241,7 +348,6 @@ export function iniciar() {
 
   if (hayVoz) {
     const boton = $('microfono');
-    boton.hidden = false;
     const dictado = crearDictado({
       alTexto: (t) => {
         const antes = campo.value.trimEnd();
@@ -255,8 +361,7 @@ export function iniciar() {
       alError: (t) => avisar(t, null, 7000),
     });
     boton.addEventListener('click', intentar(async () => {
-      if (vozAceptada() || await pedirPermiso()) dictado.alternar();
-      else campo.focus();
+      dictado.alternar();
     }));
     addEventListener('hashchange', () => dictado.detener());
     document.addEventListener('visibilitychange', () => { if (document.hidden) dictado.detener(); });

@@ -76,13 +76,13 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   font: 1.35rem/1.5 var(--voz); caret-color: var(--farol);
 }
 #campo::placeholder { color: var(--suave); opacity: 1; }
-.barra-guardar { display: flex; gap: 10px; }
+.barra-guardar { display: flex; gap: 8px; }
 .boton-guardar {
-  flex: 1; min-height: 56px; border: 0; border-radius: 28px;
+  flex: 1; min-width: 96px; min-height: 52px; padding: 0 10px; border: 0; border-radius: 26px;
   background: var(--farol); color: var(--sobre-farol); font-size: 1.12rem; font-weight: 650;
 }
 .boton-guardar:active { transform: scale(.985); }
-.boton-redondo { width: 56px; height: 56px; padding: 0; border-radius: 50%; border: 1px solid var(--linea); background: none; display: grid; place-items: center; }
+.boton-redondo { flex: 0 1 52px; min-width: 44px; height: 52px; padding: 0; border-radius: 50%; border: 1px solid var(--linea); background: none; display: grid; place-items: center; }
 .boton-redondo svg { width: 24px; height: 24px; }
 .boton-redondo[aria-pressed="true"] { background: var(--peligro); border-color: var(--peligro); color: var(--fondo); }
 .continuacion { display: flex; align-items: start; gap: 8px; padding-left: 12px; border-left: 3px solid var(--farol); color: var(--suave); }
@@ -90,6 +90,40 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .ultima { display: block; width: 100%; text-align: left; border: 0; border-left: 3px solid var(--linea); background: none; padding: 0 0 0 12px; color: var(--suave); }
 .ultima strong { font-weight: 600; font-size: .88rem; }
 .ultima span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--voz); color: var(--texto); white-space: pre-line; }
+
+/* Fotos, voz y tareas */
+.adjuntos { display: grid; gap: 10px; }
+.fotos { display: flex; flex-wrap: wrap; gap: 8px; }
+.foto, .con-quitar { position: relative; }
+.abrir-foto { display: block; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--superficie); }
+.foto img { display: block; width: 104px; height: 104px; object-fit: cover; }
+.fotos.una img { width: auto; height: auto; max-width: 100%; max-height: 300px; object-fit: contain; }
+.falta { display: grid; place-items: center; min-height: 104px; padding: 10px; color: var(--suave); font-size: .85rem; }
+.quitar { position: absolute; top: -6px; right: -6px; width: 34px; height: 34px; padding: 0; border: 2px solid var(--fondo); border-radius: 50%; background: var(--texto); color: var(--fondo); font-size: 1.15rem; line-height: 1; }
+.con-quitar { padding-right: 12px; }
+.voz { display: flex; align-items: center; gap: 10px; }
+.voz audio { flex: 1; min-width: 0; height: 44px; }
+.grabando { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.grabando .boton { margin-left: auto; }
+.luz { width: 11px; height: 11px; border-radius: 50%; background: var(--peligro); animation: latido 1.4s ease-in-out infinite; }
+@keyframes latido { 50% { opacity: .25; } }
+.galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 4px; padding-top: 14px; }
+.galeria a { border-radius: 6px; overflow: hidden; background: var(--superficie); }
+.galeria img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
+.tarea { display: flex; align-items: flex-start; gap: 4px; }
+.tarea label, label.tarea { cursor: pointer; }
+.tarea > label { display: grid; place-items: center; width: 34px; min-height: 34px; margin-left: -6px; flex: none; }
+label.tarea { align-items: center; gap: 10px; min-height: 44px; font-family: var(--voz); }
+.tarea input { width: 20px; height: 20px; margin: 0; accent-color: var(--farol); flex: none; }
+.tarea > span { padding-top: 4px; }
+label.tarea > span { padding: 0; }
+.tarea.hecha > span { color: var(--suave); text-decoration: line-through; }
+.casilla { width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 4px; }
+dialog.visor { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0 0 calc(12px + env(safe-area-inset-bottom)); border: 0; border-radius: 0; background: #06100f; color: #e8eee9; }
+dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.visor img { width: 100%; height: 100%; object-fit: contain; }
+.visor .acciones { justify-content: center; }
+.visor .boton { border-color: #4b6a70; }
 
 /* Etiquetas */
 .fila-etiquetas { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 3px 16px; }
@@ -118,6 +152,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 
 /* Notas */
 .nota { padding: 14px 0; border-bottom: 1px solid var(--linea); display: grid; grid-template-columns: 1fr 44px; gap: 2px 8px; }
+.nota .contenido { display: grid; gap: 10px; min-width: 0; }
 .nota .cuerpo { font: 1.06rem/1.55 var(--voz); white-space: pre-wrap; cursor: pointer; }
 .nota .cuerpo.larga { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
 .nota .pie { grid-column: 1; color: var(--suave); font-size: .86rem; display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; }

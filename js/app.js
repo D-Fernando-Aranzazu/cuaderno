@@ -2,7 +2,8 @@
 // GitHub Pages y para que el botón «atrás» de Android haga lo que se espera.
 import * as almacen from './almacen.js';
 import * as escribir from './vistas/escribir.js';
-import { avisar } from './ui.js';
+import { archivosDe, tipoArchivo, verAdjuntos } from './adjuntos.js';
+import { avisar, usarAdjuntos } from './ui.js';
 import { vistaNotas } from './vistas/notas.js';
 import { vistaNota } from './vistas/nota.js';
 import { vistaDomingo } from './vistas/domingo.js';
@@ -18,7 +19,7 @@ const VISTAS = {
 const SECCION = { nota: 'notas', ordenar: 'mas', importar: 'mas', exportar: 'mas', papelera: 'mas' };
 
 const capa = document.getElementById('vista');
-let activa = {}; // { pintar, cerrar } de la vista abierta
+let activa = {}; // { pintar, cerrar, adjuntar } de la vista abierta
 let ruta = '';
 let primera = true;
 
@@ -62,12 +63,19 @@ async function recogerCompartido() {
   if (!new URLSearchParams(location.search).has('compartido')) return;
   history.replaceState(null, '', location.pathname);
   const caja = await caches.open('cuaderno-compartido');
-  const [texto, archivo] = await Promise.all([caja.match('texto'), caja.match('archivo')]);
-  if (texto) escribir.recibirTexto(await texto.text());
-  if (archivo) {
-    recibirArchivo(await archivo.blob());
-    history.replaceState(null, '', '#/importar');
+  const texto = await caja.match('texto');
+  const archivos = [];
+  for (let i = 0; ; i++) {
+    const r = await caja.match(`archivo-${i}`);
+    if (!r) break;
+    archivos.push(new File([await r.blob()], decodeURIComponent(r.headers.get('X-Nombre')), { type: r.headers.get('Content-Type') ?? '' }));
   }
+  if (texto) escribir.recibirTexto(await texto.text());
+  // Un .txt o .zip es un chat exportado; las fotos y audios sueltos van al borrador.
+  if (archivos.some((a) => /\.(txt|zip)$/i.test(a.name) || /^text\/|zip/.test(a.type))) {
+    recibirArchivo(archivos);
+    history.replaceState(null, '', '#/importar');
+  } else if (archivos.length) escribir.adjuntar(archivos.filter(tipoArchivo));
   await caches.delete('cuaderno-compartido');
 }
 
@@ -87,6 +95,19 @@ async function registrarServicio() {
     });
   });
 }
+
+/** Pegar o soltar una foto funciona en cualquier pantalla: va a la nota abierta o al borrador. */
+function recibirArchivos(evento, datos) {
+  const archivos = archivosDe(datos);
+  if (!archivos.length || ruta === 'importar' || ruta === 'exportar') return;
+  evento.preventDefault();
+  if (activa.adjuntar) { activa.adjuntar(archivos); return; }
+  if (ruta) location.hash = '#/';
+  escribir.adjuntar(archivos);
+}
+document.addEventListener('paste', (e) => recibirArchivos(e, e.clipboardData));
+document.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files') && !e.target.closest?.('input[type=file]')) e.preventDefault(); });
+document.addEventListener('drop', (e) => { recibirArchivos(e, e.dataTransfer); if (e.dataTransfer?.files.length && !e.target.closest?.('input[type=file]')) e.preventDefault(); });
 
 document.addEventListener('keydown', (e) => {
   const escribiendo = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
@@ -113,6 +134,7 @@ document.addEventListener('visibilitychange', () => {
   if (!ruta) escribir.enfocar();
 });
 
+usarAdjuntos(verAdjuntos);
 escribir.iniciar(); // el borrador vuelve incluso si la base de datos fallara
 try {
   await almacen.cargar();
@@ -120,6 +142,12 @@ try {
   almacen.alCambiar(repintar);
   addEventListener('hashchange', navegar);
   navegar();
+  // Acceso directo «Nota de voz»: abre grabando.
+  if (new URLSearchParams(location.search).has('grabar')) {
+    history.replaceState(null, '', location.pathname);
+    escribir.alternarGrabacion();
+  }
+  setTimeout(() => almacen.limpiarSueltos().catch(console.error), 5000);
 } catch (e) {
   console.error(e);
   avisar('No se pudieron abrir tus notas. Cierra otras ventanas de Cuaderno y vuelve a entrar.', { texto: 'Reintentar', accion: () => location.reload() }, 0);

@@ -1,5 +1,6 @@
 // Ordenar: las notas sin etiqueta, una por una. Pensado para ratos muertos
 // (entre series, en el bus) y para poner al día lo que llegó de WhatsApp.
+import { verAdjuntos } from '../adjuntos.js';
 import * as almacen from '../almacen.js';
 import { clave } from '../etiquetas.js';
 import { hora, nombreDia } from '../fechas.js';
@@ -44,7 +45,7 @@ export function vistaOrdenar(raiz) {
     raiz.replaceChildren(
       h('div', { class: 'cabecera' }, h('h1', {}, 'Ordenar'), h('span', { class: 'nota-suave' }, `Quedan ${pendientes.length}`)),
       h('article', { class: 'reencuentro' }, h('p', { class: 'nota-suave' }, `${nombreDia(n.creada)}, ${hora(n.creada)}`),
-        h('div', { class: 'cuerpo' }, textoVivo(n.texto))),
+        n.texto && h('div', { class: 'cuerpo' }, textoVivo(n.texto)), verAdjuntos(n.adjuntos)),
       h('div', { class: 'fila-etiquetas envuelta', role: 'group', 'aria-label': 'Etiquetas' },
         almacen.etiquetasConocidas().slice(0, 16).map((e) => h('button', {
           type: 'button', class: 'etiqueta', 'aria-pressed': 'false',

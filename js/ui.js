@@ -4,6 +4,7 @@ import * as almacen from './almacen.js';
 import { extraer } from './etiquetas.js';
 import { claveDia, hora, nombreDia } from './fechas.js';
 import { ESTADOS, ORDEN_ESTADOS } from './notas.js';
+import { alternarTarea, leerTarea } from './tareas.js';
 
 /** h('button', { class: 'x', onclick: f }, 'Texto', otroNodo) */
 export function h(tipo, props = {}, ...hijos) {
@@ -86,19 +87,45 @@ export function textoVivo(texto) {
   return partes;
 }
 
+/** Contenido completo de una nota: tareas que se pueden marcar y texto con enlaces. */
+export function cuerpoNota(n) {
+  const partes = [];
+  let suelto = [];
+  const cerrar = () => { if (suelto.length) partes.push(h('div', {}, textoVivo(suelto.join('\n')))); suelto = []; };
+  n.texto.split('\n').forEach((linea, i) => {
+    const t = leerTarea(linea);
+    if (!t) { suelto.push(linea); return; }
+    cerrar();
+    partes.push(h('div', { class: `tarea ${t.hecha ? 'hecha' : ''}` },
+      h('label', {}, h('input', {
+        type: 'checkbox', checked: t.hecha, 'aria-label': t.texto || 'Pendiente',
+        onchange: intentar(() => almacen.cambiar(n.id, { texto: alternarTarea(almacen.obtener(n.id).texto, i) })),
+      })), h('span', {}, textoVivo(t.texto))));
+  });
+  cerrar();
+  return partes;
+}
+
 export async function moverAPapelera(id) {
   await almacen.cambiar(id, { borrada: Date.now() });
   avisar('En la papelera', { texto: 'Deshacer', accion: intentar(() => almacen.cambiar(id, { borrada: null })) });
 }
 
+// adjuntos.js usa este archivo; para no importarse en círculo, le entrega aquí su función.
+let dibujarAdjuntos = () => null;
+export const usarAdjuntos = (f) => { dibujarAdjuntos = f; };
+
 /** Una nota en una lista. El círculo cambia el estado; el texto la abre. */
 export function filaNota(n, { conDia = false } = {}) {
   const abrir = (e) => {
-    if (!e.target.closest('a, button') && !getSelection().toString()) location.hash = `#/nota/${encodeURIComponent(n.id)}`;
+    if (!e.target.closest('a, button') && !getSelection().toString() && !e.target.closest('label')) location.hash = `#/nota/${encodeURIComponent(n.id)}`;
   };
   const siguiente = ORDEN_ESTADOS[(ORDEN_ESTADOS.indexOf(n.estado) + 1) % ORDEN_ESTADOS.length];
+  const larga = !/^\s*[-*] \[[ xX]\] /m.test(n.texto) && (n.texto.length > 380 || n.texto.split('\n').length > 7);
   return h('li', { class: `nota ${n.estado}` },
-    h('div', { class: `cuerpo ${n.texto.length > 380 || n.texto.split('\n').length > 7 ? 'larga' : ''}`, onclick: abrir }, textoVivo(n.texto)),
+    h('div', { class: 'contenido' },
+      n.texto && h('div', { class: `cuerpo ${larga ? 'larga' : ''}`, onclick: abrir }, cuerpoNota(n)),
+      dibujarAdjuntos(n.adjuntos)),
     h('button', {
       type: 'button', class: 'punto', title: ESTADOS[n.estado],
       'aria-label': `${ESTADOS[n.estado]}. Cambiar a ${ESTADOS[siguiente]}`,
@@ -111,6 +138,7 @@ export function filaNota(n, { conDia = false } = {}) {
     h('div', { class: 'pie' },
       h('a', { href: `#/nota/${encodeURIComponent(n.id)}` },
         h('time', { datetime: claveDia(n.creada) }, conDia ? `${nombreDia(n.creada)}, ${hora(n.creada)}` : hora(n.creada))),
+      n.fijada && h('span', {}, 'Fijada'),
       n.estado !== 'abierta' && h('span', {}, ESTADOS[n.estado]),
       n.continua && h('span', {}, 'Continúa otra idea')));
 }

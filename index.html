@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#12242a">
   <meta name="referrer" content="no-referrer">
   <!-- La página no puede conectarse con ningún otro sitio: lo impide el navegador, no una promesa. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="iconos/icono-192.png">
@@ -24,11 +24,23 @@
       <div id="camino-semana"></div>
       <div id="continuacion" class="continuacion" hidden></div>
       <textarea id="campo" autofocus rows="4" aria-label="Escribe tu nota" placeholder="¿Qué venías pensando?" autocapitalize="sentences" spellcheck="true"></textarea>
+      <div id="adjuntos-borrador"></div>
+      <div id="grabando" class="grabando" hidden></div>
       <div id="ultima" hidden></div>
       <div id="sugerencias" class="fila-etiquetas" role="group" aria-label="Etiquetas que ya usas"></div>
+      <input id="elegir-foto" type="file" accept="image/*" multiple hidden>
       <div class="barra-guardar">
-        <button id="microfono" class="boton-redondo" type="button" aria-label="Dictar con el navegador" aria-pressed="false" hidden>
+        <button id="foto" class="boton-redondo" type="button" aria-label="Añadir fotos" title="Añadir fotos">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17l5-4 3 2.4 4-4.4 5 5"/></svg>
+        </button>
+        <button id="pegar" class="boton-redondo" type="button" aria-label="Pegar foto o texto copiado" title="Pegar foto o texto copiado">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2.5"/><path d="M9 5V3h6v2M12 10v6M9.5 13.8L12 16.2l2.5-2.4"/></svg>
+        </button>
+        <button id="voz" class="boton-redondo" type="button" aria-label="Grabar nota de voz" title="Grabar nota de voz" aria-pressed="false" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <button id="microfono" class="boton-redondo" type="button" aria-label="Dictar con el navegador" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M8.5 19h7"/></svg>
         </button>
         <button id="guardar" class="boton-guardar" type="button">Guardar</button>
       </div>

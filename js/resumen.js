@@ -23,6 +23,7 @@ export function resumenSemana(notas, ref) {
     grupos: conteo.map((c) => ({
       ...c, notas: semana.filter((n) => n.etiquetas.some((e) => clave(e) === c.clave)),
     })),
+    fotos: semana.flatMap((nota) => nota.adjuntos.filter((a) => a.tipo === 'imagen').map((foto) => ({ nota, foto }))),
     sinEtiqueta: semana.filter((n) => !n.etiquetas.length),
     abiertas: semana.filter((n) => n.estado === 'abierta'),
     abiertasAntes: notas.filter((n) => n.estado === 'abierta' && n.creada < inicio).length,
@@ -38,7 +39,8 @@ export function candidatas(notas, ahora) {
   const viejas = notas.filter((n) => n.creada < limite);
   const buenas = viejas.filter((n) => {
     const sinEnlaces = n.texto.replace(/https?:\/\/\S+/g, '').trim();
-    return sinEnlaces.length >= 60 && !n.etiquetas.some((e) => POCO_RELEIBLES.includes(clave(e)));
+    const foto = n.adjuntos.some((a) => a.tipo === 'imagen');
+    return (sinEnlaces.length >= 60 || foto) && !n.etiquetas.some((e) => POCO_RELEIBLES.includes(clave(e)));
   });
   return buenas.length ? buenas : viejas;
 }
