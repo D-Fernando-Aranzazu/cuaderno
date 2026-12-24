@@ -4,6 +4,7 @@ import { contar, enCurso, extraer, sugerir } from '../js/etiquetas.js';
 import { conEtiquetas, crearNota } from '../js/notas.js';
 import { filtrar } from '../js/busqueda.js';
 import { candidatas, notaVieja, reencuentro, resumenSemana, ultimaCon } from '../js/resumen.js';
+import { alternarTarea, ponerTarea, seguirLista, tienePendientes } from '../js/tareas.js';
 import { haceCuanto, haceUnMes, inicioSemana, claveDia } from '../js/fechas.js';
 
 const f = (a, m, d, h = 10) => new Date(a, m - 1, d, h).getTime();
@@ -75,4 +76,19 @@ test('fechas relativas y fin de mes', () => {
   assert.equal(haceCuanto(f(2025, 12, 23), f(2026, 12, 23)), 'hace 1 año');
   assert.equal(haceCuanto(f(2026, 8, 24), f(2026, 12, 23)), 'hace 3 meses');
   assert.equal(haceCuanto(f(2026, 12, 9), f(2026, 12, 23)), 'hace 2 semanas');
+});
+test('tareas: marcar, detectar pendientes y seguir la lista', () => {
+  const t = 'Mercado\n- [ ] pan\n- [x] leche';
+  assert.equal(tienePendientes(t), true);
+  assert.equal(alternarTarea(t, 1), 'Mercado\n- [x] pan\n- [x] leche');
+  assert.equal(tienePendientes(alternarTarea(t, 1)), false);
+  assert.deepEqual(ponerTarea('pan', 3), { texto: '- [ ] pan', cursor: 9 });
+  assert.deepEqual(ponerTarea('', 0), { texto: '- [ ] ', cursor: 6 });
+  assert.deepEqual(seguirLista('- [ ] pan\n', 10), { texto: '- [ ] pan\n- [ ] ', cursor: 16 });
+  assert.deepEqual(seguirLista('- [ ] pan\n- [ ] \n', 17), { texto: '- [ ] pan\n', cursor: 10 });
+  assert.equal(seguirLista('hola\n', 5), null);
+});
+test('filtrar por lo que contiene la nota', () => {
+  const ns = [nota('- [ ] pan', 1), nota('https://a.co', 2), nota('', 3, { adjuntos: [{ id: 'x', tipo: 'imagen' }] })];
+  assert.deepEqual(['pendiente', 'enlace', 'foto', 'audio'].map((tipo) => filtrar(ns, { tipo }).length), [1, 1, 1, 0]);
 });
