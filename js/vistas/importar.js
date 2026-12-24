@@ -41,6 +41,7 @@ export function vistaImportar(raiz) {
   let excluidos = new Set();
   let etiqueta = '';
   let reloj;
+  let abierta = true; // la importación sigue aunque se cambie de pantalla
 
   const pegar = h('textarea', {
     class: 'campo', rows: 5, 'aria-label': 'Pega aquí el chat', placeholder: 'Pega aquí el chat',
@@ -97,6 +98,8 @@ export function vistaImportar(raiz) {
         onclick: intentar(async (e) => {
           const boton = e.currentTarget;
           boton.disabled = true;
+          // Con la pantalla apagada Android frena la importación.
+          const pantalla = await navigator.wakeLock?.request('screen').catch(() => null);
           // Los ids se calculan con el chat completo, para que elegir autores no los cambie.
           const pares = aNotas(r.mensajes, { estado, etiqueta }).map((n, i) => ({ n, m: r.mensajes[i] })).filter(({ m }) => !excluidos.has(m.autor));
           const nuevas = [];
@@ -115,7 +118,7 @@ export function vistaImportar(raiz) {
               const nota = previa ? { ...previa, modificada: Date.now() } : n;
               if (m.archivo) {
                 try {
-                  const listo = await preparar(new File([await medios.get(m.archivo)()], m.archivo));
+                  const listo = await preparar(new File([await medios.get(m.archivo)()], m.archivo), { comprimida: true });
                   nota.adjuntos = [listo.ficha];
                   lote.archivos.push(listo.registro);
                 } catch (error) {
@@ -132,7 +135,8 @@ export function vistaImportar(raiz) {
                 await vaciar();
               }
             }
-          } finally { await vaciar(); }
+          } finally { await vaciar(); pantalla?.release().catch(() => {}); }
+          if (!abierta) { avisar(`Importación lista: ${nuevas.length} notas nuevas`, null, 9000); return; }
           resultado(nuevas, pares.length - nuevas.length - completadas - omitidas, completadas, fallidos);
         }),
       }, `Importar ${elegidos.length}`)));
@@ -162,5 +166,5 @@ export function vistaImportar(raiz) {
     h('label', { class: 'campo-con-titulo' }, h('span', {}, 'Archivo .txt o .zip'), archivo),
     h('label', { class: 'campo-con-titulo' }, h('span', {}, 'O pega el texto'), pegar), previa);
   if (recibido) { const f = recibido; recibido = null; abrir(f); }
-  return {};
+  return { cerrar: () => { abierta = false; clearTimeout(reloj); } };
 }

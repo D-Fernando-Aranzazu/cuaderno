@@ -30,15 +30,17 @@ async function reducir(mapa, lado, calidad) {
 
 /**
  * Prepara una foto: la reduce y crea una miniatura. Al volver a dibujarla se pierden
- * los datos ocultos del original, como el lugar donde se tomó.
+ * los datos ocultos del original, como el lugar donde se tomó. Las que vienen de un chat
+ * de WhatsApp (`comprimida`) ya están reducidas: se conservan sin perder más calidad.
  */
-async function prepararImagen(archivo) {
+async function prepararImagen(archivo, comprimida) {
   let mapa;
   try { mapa = await createImageBitmap(archivo); } catch { throw new Error('No puedo leer esa imagen. Prueba con JPG, PNG o WebP.'); }
   try {
     const animada = /gif/i.test(`${archivo.type} ${archivo.name ?? ''}`);
-    const grande = animada
-      ? { blob: new Blob([archivo], { type: 'image/gif' }), ancho: mapa.width, alto: mapa.height }
+    const jpeg = comprimida && /\.jpe?g$/i.test(archivo.name ?? '') && Math.max(mapa.width, mapa.height) <= LADO_MAXIMO;
+    const grande = animada || jpeg
+      ? { blob: new Blob([await archivo.arrayBuffer()], { type: animada ? 'image/gif' : 'image/jpeg' }), ancho: mapa.width, alto: mapa.height }
       : await reducir(mapa, LADO_MAXIMO, 0.86);
     const mini = await reducir(mapa, LADO_MINI, 0.75);
     const id = nuevoId();
@@ -75,9 +77,9 @@ function prepararAudio(archivo) {
 }
 
 /** Prepara un archivo sin guardarlo todavía: { ficha, registro }, o null si no es foto ni audio. */
-export async function preparar(archivo) {
+export async function preparar(archivo, { comprimida = false } = {}) {
   const tipo = tipoArchivo(archivo);
-  if (tipo === 'imagen') return prepararImagen(archivo);
+  if (tipo === 'imagen') return prepararImagen(archivo, comprimida);
   return tipo === 'audio' ? prepararAudio(archivo) : null;
 }
 
@@ -154,12 +156,15 @@ export const verFoto = intentar(async (ficha) => {
 
 export const minutos = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+const audios = new Map(); // id -> dirección, para no crear una nueva al redibujar
 function reproductor(ficha) {
   const audio = h('audio', { controls: true, preload: 'none' });
   const caja = h('div', { class: 'voz' }, audio, ficha.duracion && h('span', { class: 'nota-suave' }, minutos(ficha.duracion)));
-  almacen.leerArchivo(ficha.id).then((a) => {
+  if (audios.has(ficha.id)) audio.src = audios.get(ficha.id);
+  else almacen.leerArchivo(ficha.id).then((a) => {
     if (!a) { caja.replaceChildren(h('span', { class: 'falta' }, 'Este audio no venía en la copia')); return; }
-    audio.src = URL.createObjectURL(a.blob);
+    if (!audios.has(ficha.id)) audios.set(ficha.id, URL.createObjectURL(a.blob));
+    audio.src = audios.get(ficha.id);
   }).catch(console.error);
   // Lo grabado en Chrome no trae su duración. Saltar al final la calcula y permite adelantar.
   audio.addEventListener('loadedmetadata', () => {
