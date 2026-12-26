@@ -106,7 +106,7 @@ await parte('seleccion', 8744, async ({ c, v, paso }) => {
     const donde = simples.map((n) => ids.indexOf(n.id)).filter((i) => i >= 0);
     await v.mantener(FILA(donde[0]));
     for (const i of donde.slice(1)) await v.tocar(FILA(i));
-    await accion('Nota o dato');
+    await accion('Nota');
     await hasta(`${AVISO}.includes('en Notas y datos')`);
     d = await disco();
     donde.forEach((i) => { const n = simples.find((x) => x.id === ids[i]); assert.deepEqual([d[n.id].texto, d[n.id].estado], [n.texto, n.estado], 'queda como estaba'); });

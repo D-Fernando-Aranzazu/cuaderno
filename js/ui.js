@@ -10,7 +10,7 @@ import { ESTADOS, ORDEN_ESTADOS } from './notas.js';
 import { alternarTarea, leerTarea } from './tareas.js';
 
 /** Muestra un diálogo y espera a que se cierre. `armar(cerrar)` entrega su contenido; cerrar(valor) lo termina. */
-function dialogo(titulo, armar) {
+export function dialogo(titulo, armar) {
   return new Promise((resolver) => {
     let valor = null;
     const d = h('dialog', { 'aria-label': titulo, tabindex: '-1' });
@@ -90,10 +90,29 @@ export const elegirEtiquetas = (notas) => dialogo(`Etiquetas de ${notas.length} 
   ];
 });
 
+/** Nuevo nombre para una etiqueta, o null si se cancela. */
+export const pedirNombre = (etiqueta, cuantas) => dialogo(`Cambiar #${etiqueta}`, (cerrar) => {
+  const leer = () => extraer(`#${campo.value.trim().replace(/^#+/, '').replace(/\s+/g, '-')}`)[0] ?? '';
+  const aviso = h('p', { class: 'nota-suave', role: 'status' });
+  const guardar = h('button', { type: 'button', class: 'boton principal', onclick: () => cerrar(leer()) }, 'Guardar');
+  const revisar = () => {
+    const nueva = leer();
+    guardar.disabled = !nueva || nueva === etiqueta;
+    const otra = nueva && clave(nueva) !== clave(etiqueta) && almacen.etiquetasConocidas().find((e) => e.clave === clave(nueva) && e.total);
+    aviso.textContent = otra ? `#${otra.etiqueta} ya está en ${otra.total} ${otra.total === 1 ? 'nota' : 'notas'}: quedarán juntas.` : `Cambia en ${cuantas === 1 ? 'la nota que la tiene' : `las ${cuantas} notas que la tienen`}.`;
+  };
+  const campo = h('input', {
+    class: 'campo', value: etiqueta, 'aria-label': 'Nombre nuevo', autocapitalize: 'none', autocomplete: 'off', enterkeyhint: 'done',
+    oninput: () => revisar(), onkeydown: (e) => { if (e.key === 'Enter' && !guardar.disabled) { e.preventDefault(); guardar.click(); } },
+  });
+  revisar();
+  return [campo, aviso, h('div', { class: 'acciones' }, guardar, h('button', { type: 'button', class: 'boton', onclick: () => cerrar(null) }, 'Cancelar'))];
+});
+
 /** Menú corto junto al botón que lo abre. opciones: [{ texto, dibujo, elegida, accion }]. */
 export function menu(ancla, nombre, opciones) {
   const m = h('div', { class: 'menu-corto', role: 'menu', 'aria-label': nombre, popover: 'auto' }, opciones.map((o) => h('button', {
-    type: 'button', role: 'menuitemradio', 'aria-checked': String(Boolean(o.elegida)),
+    type: 'button', role: o.elegida === undefined ? 'menuitem' : 'menuitemradio', 'aria-checked': o.elegida === undefined ? null : String(o.elegida),
     onclick: () => { m.hidePopover(); if (!o.elegida) o.accion(); },
   }, o.dibujo, o.texto)));
   m.addEventListener('toggle', (e) => { if (e.newState === 'closed') { m.remove(); if (ancla.isConnected) ancla.focus({ preventScroll: true }); } });

@@ -2,10 +2,12 @@
 // vez, se confirma cuando el disco terminó y se puede deshacer.
 import * as almacen from './almacen.js';
 import { avisar, confirmar, guardando } from './avisos.js';
-import { sinEtiqueta } from './etiquetas.js';
+import { elegirConexiones } from './conectar.js';
+import { cambiarEtiqueta, sinEtiqueta, tiene } from './etiquetas.js';
 import { cuandoVuelve } from './fechas.js';
+import { fundir, relevar } from './lazos.js';
 import { cambiosListo, cambiosVuelta, conEtiquetas, esReflexion, grupoDe, textoEnGrupo } from './notas.js';
-import { elegirDia } from './ui.js';
+import { elegirDia, pedirNombre } from './ui.js';
 
 const plural = (n, una, varias) => `${n} ${n === 1 ? una : varias}`;
 
@@ -56,4 +58,61 @@ export async function programar(id) {
   const dia = await elegirDia(almacen.obtener(id)?.vuelve);
   if (dia === null) return undefined;
   return aplicar([id], (n) => cambiosVuelta(n, dia), () => (dia ? `Guardado. Vuelve ${cuandoVuelve(dia)}` : 'Guardado. Ya no vuelve sola'));
+}
+
+/** Cambia el nombre de una etiqueta en todas las notas que la tienen. Devuelve el nuevo, o undefined. */
+export async function renombrarEtiqueta(etiqueta) {
+  const ids = almacen.vivas().filter((n) => tiene(n, etiqueta)).map((n) => n.id);
+  const nueva = await pedirNombre(etiqueta, ids.length);
+  if (!nueva) return undefined;
+  const hechos = await aplicar(ids, (n) => ({ texto: cambiarEtiqueta(n.texto, etiqueta, nueva) }),
+    (cuantas) => `#${etiqueta} ahora es #${nueva} en ${plural(cuantas, 'nota', 'notas')}`);
+  return hechos && nueva;
+}
+
+// --- Conexiones ---
+const MUCHAS = 20; // conectar más notas todas con todas ya no dice nada
+const mas = (n, ids) => [...new Set([...(n.conexiones ?? []), ...ids])].filter((x) => x !== n.id);
+const menos = (n, ids) => n.conexiones?.filter((x) => !ids.includes(x));
+
+/** Conecta y desconecta una nota con otras. Cada pareja se escribe en las dos. */
+export const cambiarConexiones = (id, { poner = [], quitar = [] }) => aplicar([id, ...poner, ...quitar], (n) => {
+  if (n.id === id) return { conexiones: mas({ ...n, conexiones: menos(n, quitar) }, poner) };
+  if (poner.includes(n.id)) return { conexiones: mas(n, [id]) };
+  return n.conexiones && { conexiones: menos(n, [id]) };
+}, () => (poner.length ? `Guardado: conectada con ${plural(poner.length, 'nota más', 'notas más')}` : 'Guardado: ya no están conectadas'));
+
+export async function conectar(id) {
+  const cambios = await elegirConexiones(id);
+  return cambios && cambiarConexiones(id, cambios);
+}
+
+export async function conectarEntreSi(ids) {
+  if (ids.length > MUCHAS) { avisar(`Conectar ${ids.length} notas entre sí las enredaría. Elige hasta ${MUCHAS}, o ponles una etiqueta.`, null, 7000); return undefined; }
+  return aplicar(ids, (n) => ({ conexiones: mas(n, ids) }), () => `${ids.length} notas conectadas entre sí`);
+}
+
+/** Quita los lazos que haya entre las notas elegidas: conexiones e hilo. */
+export const desconectarEntreSi = (ids) => aplicar(ids, (n) => ({ ...(n.conexiones ? { conexiones: menos(n, ids) } : {}), ...(ids.includes(n.continua) ? { continua: null } : {}) }),
+  () => 'Guardado: ya no están conectadas entre sí');
+
+/** La nota deja de continuar a la anterior; lo que sigue después de ella se va con ella. */
+export const separarDelHilo = (id) => aplicar([id], { continua: null }, () => 'Guardado: ya no continúa a la anterior');
+
+/**
+ * Une varias en una sola. Queda la más vieja con todo el texto, las fotos, las etiquetas y los
+ * lazos; las otras van a la papelera, así que nada se pierde aunque no se deshaga.
+ */
+export function unirNotas(ids) {
+  const [queda, ...idas] = ids.map(almacen.obtener).filter(Boolean).sort((a, b) => a.creada - b.creada).map((n) => n.id);
+  const fuera = new Set(idas);
+  const apuntan = almacen.todas().filter((n) => n.id !== queda && !fuera.has(n.id) && (fuera.has(n.continua) || n.conexiones?.some((x) => fuera.has(x)))).map((n) => n.id);
+  // La que queda se escribe al final, con lo que el disco dijo de las otras y no con una copia vieja.
+  const leidas = new Map();
+  const ahora = Date.now();
+  return aplicar([...idas, ...apuntan, queda], (n) => {
+    if (fuera.has(n.id)) { leidas.set(n.id, n); return { borrada: ahora }; }
+    if (n.id !== queda) return relevar(n, fuera, queda);
+    return fundir([n, ...idas.map((id) => leidas.get(id)).filter(Boolean)]);
+  }, () => `${ids.length} notas unidas en una. Las otras quedan en la papelera`, { ms: 8000 });
 }

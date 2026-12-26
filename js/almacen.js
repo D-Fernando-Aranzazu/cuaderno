@@ -2,6 +2,7 @@
 // disco y, solo cuando este confirma, se actualiza la memoria y la pantalla.
 import * as bd from './bd.js';
 import { contar, extraer } from './etiquetas.js';
+import { tejer } from './lazos.js';
 import { alDia } from './notas.js';
 
 const notas = new Map();
@@ -64,6 +65,9 @@ export const todas = () => [...notas.values()];
 export const vivas = derivado(() => todas().filter((n) => !n.borrada).sort((a, b) => b.creada - a.creada));
 export const papelera = derivado(() => todas().filter((n) => n.borrada).sort((a, b) => b.borrada - a.borrada));
 
+/** Los hilos y las conexiones entre las notas. */
+export const lazos = derivado(() => tejer(todas()));
+
 /** Cuándo se confirmó el último guardado y cuánto tardó: se muestra en Más. */
 let ultimoGuardado = null;
 export const saludGuardado = async () => ({ ...ultimoGuardado, enDisco: await bd.contarNotas(), enPantalla: notas.size });
@@ -87,7 +91,8 @@ export async function guardar(lista, archivos = []) {
 function editar(cruda, cambios, ahora) {
   const nota = alDia(cruda);
   const c = typeof cambios === 'function' ? cambios(nota) : cambios;
-  if (!c || Object.keys(c).every((k) => c[k] === nota[k])) return null;
+  const igual = (a, b) => a === b || (typeof a === 'object' && JSON.stringify(a) === JSON.stringify(b));
+  if (!c || Object.keys(c).every((k) => igual(c[k], nota[k]))) return null;
   // Siempre posterior a la edición anterior, aunque el reloj del celular se haya atrasado.
   const nueva = { ...nota, ...c, modificada: Math.max(ahora, nota.modificada + 1) };
   if ('texto' in c) nueva.etiquetas = extraer(nueva.texto);

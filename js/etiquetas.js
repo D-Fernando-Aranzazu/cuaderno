@@ -71,6 +71,24 @@ export function sinEtiqueta(texto, etiqueta, puedeVaciar = false) {
   return puedeVaciar ? '' : texto.replace(/#/g, '');
 }
 
+/** Cambia el nombre de una etiqueta donde esté. Si la nota ya tenía la nueva, no queda repetida. */
+export function cambiarEtiqueta(texto, de, a) {
+  const k = clave(de);
+  const yaEsta = k !== clave(a) && extraer(texto).some((e) => clave(e) === clave(a));
+  const tapado = texto.replace(ENLACE, (u) => '\u0001'.repeat(u.length));
+  let salida = '';
+  let pos = 0;
+  for (const m of tapado.matchAll(ETIQUETA)) {
+    const cruda = m[1].replace(/[-/]+$/, '');
+    const propia = clave(cruda);
+    if (!(propia === k && !yaEsta) && !propia.startsWith(`${k}/`)) continue;
+    salida += `${texto.slice(pos, m.index)}#${a}`;
+    pos = m.index + 1 + (propia === k ? cruda.length : de.length);
+  }
+  const cambiado = salida + texto.slice(pos);
+  return yaEsta ? sinEtiqueta(cambiado, de) : cambiado;
+}
+
 /** ¿La nota tiene esta etiqueta? «#libro» también encuentra «#libro/etica». */
 export function tiene(nota, etiqueta) {
   const k = clave(etiqueta);

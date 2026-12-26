@@ -43,6 +43,29 @@ test('al unir copias se sabe cuáles se quedaron como estaban por ser más nueva
   assert.deepEqual(porFusionar(aqui, llega).map((n) => n.id), ['3']);
   assert.deepEqual(masNuevasAqui(aqui, llega).map((n) => n.id), ['2']);
 });
+test('las conexiones viajan en la copia y en Obsidian; las inválidas no entran', () => {
+  const a = nota('A #mesa', { id: 'aaa', conexiones: ['bbb'] });
+  const b = nota('B #gym', { id: 'bbb', conexiones: ['aaa'] });
+  assert.deepEqual(leerJSON(aJSON([a, b])).notas, [a, b]);
+  const m = new Map(aMarkdown([a, b]).map((x) => [x.nombre, x.contenido]));
+  assert.match(m.get('Cuaderno/mesa.md'), /\*\*Conectada con:\*\* \[\[gym#\^n-bbb\|una idea del 2026-12-23\]\]/);
+  assert.match(m.get('Cuaderno/gym.md'), /\[\[mesa#\^n-aaa\|/);
+  const [c] = leerJSON(aJSON([{ ...a, conexiones: ['bbb', 'bbb', 'aaa', 7, null, ''] }])).notas;
+  assert.deepEqual(c.conexiones, ['bbb']);
+  assert.equal('conexiones' in leerJSON(aJSON([{ ...a, conexiones: undefined }])).notas[0], false, 'una copia vieja no dice nada de conexiones');
+});
+test('unir copias y conexiones: gana la más nueva, pero nadie pierde sus lazos por una copia vieja', () => {
+  const vieja = (id, extra) => { const { conexiones, ...n } = nota('x', { id, ...extra }); return n; };
+  const llega = { ...nota('corregida', { id: '1' }), conexiones: ['2'] };
+  // Aquí se editó después y nunca tuvo conexiones: recibe solo eso.
+  assert.deepEqual(porFusionar([vieja('1', { modificada: t + 9, estado: 'resuelta' })], [llega]), [{ ...vieja('1', { modificada: t + 9, estado: 'resuelta' }), conexiones: ['2'] }]);
+  // La misma edición, importada antes con una versión que las descartaba.
+  assert.equal(porFusionar([vieja('1')], [llega]).length, 1);
+  // Aquí se desconectó a mano: no vuelve.
+  assert.deepEqual(porFusionar([nota('x', { id: '1', modificada: t + 9 })], [llega]), []);
+  // Llega una copia más nueva, pero hecha con una versión sin conexiones.
+  assert.deepEqual(porFusionar([nota('x', { id: '1', conexiones: ['2'] })], [vieja('1', { modificada: t + 9 })])[0].conexiones, ['2']);
+});
 test('Markdown: un archivo por etiqueta, con enlaces entre ideas', () => {
   const a = nota('origen #spinoza', { id: 'aaa' });
   const b = nota('sigue #spinoza #mesa', { id: 'bbb', continua: 'aaa' });

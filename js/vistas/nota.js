@@ -1,13 +1,12 @@
 // Una nota: se edita y se guarda sola. Arriba dice siempre si lo escrito ya está guardado.
-import { ponerEstado, ponerGrupo, programar, recuperar, tirar } from '../acciones.js';
+import { cambiarConexiones, conectar, ponerEstado, ponerGrupo, programar, recuperar, separarDelHilo, tirar } from '../acciones.js';
 import { compartir, guardarArchivos, verAdjuntos } from '../adjuntos.js';
 import * as almacen from '../almacen.js';
 import { avisar, confirmar, esperando, guardando, intentar, motivo } from '../avisos.js';
 import { cuandoVuelve, hora, nombreDia } from '../fechas.js';
-import { filaNota } from '../fila.js';
 import { h } from '../h.js';
 import { icono } from '../iconos.js';
-import { esReflexion, grupoDe, porVolver } from '../notas.js';
+import { enBreve, esReflexion, grupoDe, porVolver } from '../notas.js';
 import { alternarTarea, leerTarea } from '../tareas.js';
 import { selectorEstado, selectorGrupo } from '../ui.js';
 import { continuar } from './escribir.js';
@@ -107,6 +106,31 @@ export function vistaNota(raiz, _parametros, id, { hayLista }) {
   const seguir = h('button', { type: 'button', class: 'boton principal ancho', onclick: trasGuardar(() => continuar(id)) });
   const relacionadas = h('div', { class: 'bloque' });
 
+  // --- El hilo y las conexiones ---
+  const CERCA = 3; // del hilo se ven las tres de antes y las tres de después; el resto, al pedirlo
+  let hiloEntero = false;
+  const breve = (n, extra) => h('li', { class: n.id === id ? 'actual' : null, 'aria-current': n.id === id ? 'true' : null },
+    h(n.id === id ? 'div' : 'a', n.id === id ? {} : { href: `#/nota/${encodeURIComponent(n.id)}` },
+      h('small', {}, `${nombreDia(n.creada)}${n.id === id ? '. Estás aquí' : ''}`), h('span', { class: 'breve' }, enBreve(n))), extra);
+  function pintarLazos(actual) {
+    const { hilo, conectadas, juntas } = almacen.lazos();
+    const orden = hilo(id);
+    const con = conectadas(id);
+    const puesto = Math.max(0, orden.findIndex((n) => n.id === id));
+    const visibles = hiloEntero ? orden : orden.slice(Math.max(0, puesto - CERCA), puesto + CERCA + 1);
+    const anterior = actual.continua && almacen.obtener(actual.continua);
+    relacionadas.replaceChildren(...[
+      orden.length ? [h('h2', {}, `El hilo (${orden.length} notas)`), h('ol', { class: 'hilo' }, visibles.map((n) => breve(n))),
+        h('div', { class: 'acciones' },
+          visibles.length < orden.length && h('button', { type: 'button', class: 'boton', onclick: () => { hiloEntero = true; pintarLazos(almacen.obtener(id)); } }, `Ver las ${orden.length}`),
+          anterior && !anterior.borrada && !actual.borrada && h('button', { type: 'button', class: 'boton texto', onclick: () => separarDelHilo(id) }, 'Separar de la anterior'))] : [],
+      con.length ? [h('h2', {}, `Conectada con ${con.length === 1 ? 'otra nota' : `${con.length} notas`}`), h('ul', { class: 'conexiones' }, con.map((n) => breve(n, !actual.borrada && h('button', {
+        type: 'button', class: 'boton-icono', 'aria-label': 'Desconectar', title: 'Desconectar', onclick: () => cambiarConexiones(id, { quitar: [n.id] }),
+      }, icono('cerrar')))))] : [],
+      juntas(id).size ? h('p', {}, h('a', { class: 'boton', href: `#/notas?con=${encodeURIComponent(id)}` }, icono('lazo'), 'Leerlas juntas')) : [],
+    ].flat().filter(Boolean));
+  }
+
   function pintar(cambio) {
     const actual = almacen.obtener(id);
     if (!actual) { decir('Esta nota se eliminó en otra ventana'); return; }
@@ -133,11 +157,7 @@ export function vistaNota(raiz, _parametros, id, { hayLista }) {
         fotos.replaceChildren(verAdjuntos(actual.adjuntos, { alQuitar: actual.borrada ? null : quitar }) ?? '');
       }
     }
-    const origen = nota.continua && almacen.obtener(nota.continua);
-    const hijas = almacen.vivas().filter((n) => n.continua === id);
-    relacionadas.replaceChildren(
-      ...(origen && !origen.borrada ? [h('h2', {}, 'Viene de'), h('ul', {}, filaNota(origen, { conDia: true }))] : []),
-      ...(hijas.length ? [h('h2', {}, 'Siguió en'), h('ul', {}, hijas.map((n) => filaNota(n, { conDia: true })))] : []));
+    pintarLazos(actual);
   }
 
   raiz.replaceChildren(
@@ -147,7 +167,7 @@ export function vistaNota(raiz, _parametros, id, { hayLista }) {
     ...(nota.borrada ? [] : [h('div', { class: 'que-es' }, grupo, estado)]), vuelta, tareas, campo, elegir, fotos,
     h('div', { class: 'acciones' }, nota.borrada
       ? h('button', { type: 'button', class: 'boton principal', onclick: async () => { if (await recuperar([id], { viaja: true })) location.hash = '#/notas'; } }, 'Recuperar')
-      : seguir),
+      : [seguir, h('button', { type: 'button', class: 'boton', onclick: trasGuardar(() => conectar(id)) }, icono('lazo'), 'Conectar')]),
     h('div', { class: 'herramientas' },
       !nota.borrada && volver,
       !nota.borrada && herramienta('foto', 'Foto', () => elegir.click()),

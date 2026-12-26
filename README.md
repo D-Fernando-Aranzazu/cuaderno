@@ -18,8 +18,9 @@ Un cuaderno de ideas para una sola persona. Abre con el cursor listo, guarda con
 - **Lo último en esa etiqueta.** Al escribir `#gym` aparece tu nota anterior de `#gym`; con `#spinoza`, tu última idea.
 - **Repetir.** Junto a «Lo último» hay un botón que copia esa nota en el borrador: cambias los pesos o la lista de mercado y guardas. Las casillas llegan sin marcar.
 - **Vuelve.** Elige un día y la nota te espera ese día arriba en Escribir, hasta que la marques lista o la dejes para otro. No hay notificaciones: aparece al abrir la app. En Notas, el filtro «Vuelven» las ordena por fecha.
+- **Renombrar una etiqueta.** Filtra por ella en Notas y toca Renombrar: cambia en todas las notas a la vez, y si la nueva ya existe quedan juntas.
 - **Buscar.** Palabras sin importar tildes, y `#etiqueta` aunque esté a medias. Filtros por estado, fotos, pendientes, voz y enlaces. Lo que buscas sale resaltado.
-- **Continuar una idea.** Enlaza una nota nueva con la que le dio origen.
+- **Notas unidas.** «Continuar la idea» hace que una nota nazca de otra, y al abrir cualquiera se ve el hilo completo en orden. «Conectar» une notas que hablan de lo mismo: sugiere las que se parecen y dice por qué. En la lista, un eslabón cuenta con cuántas va cada nota y las abre juntas. Desde la selección se conectan entre sí o se unen varias en una sola, sin perder texto: las otras quedan en la papelera.
 - **Una idea vieja al día.** En Escribir reaparece una reflexión de hace más de un mes, primero las que siguen sin resolver.
 - **Domingo.** Notas por etiqueta, lo que más se repite, las reflexiones que siguen abiertas y una vieja al azar.
 - **Ordenar.** Las notas sin etiqueta, de a una, para ratos muertos.
@@ -80,6 +81,8 @@ En Más, Exportar y copias:
 
 **No hay sincronización automática.** Desinstalar la app o borrar los datos del sitio elimina las notas: guarda copias.
 
+En el JSON, `continua` es el identificador de la nota de la que nace otra, y `conexiones` la lista de identificadores de notas relacionadas, escrita en las dos de cada pareja. Una copia sin `conexiones` se importa igual y no borra las que ya haya. Un identificador que no exista se ignora.
+
 ## Privacidad
 
 - La página tiene prohibido conectarse con otros sitios (`Content-Security-Policy` en `index.html`).
@@ -99,7 +102,8 @@ HTML, CSS y JavaScript sin dependencias ni compilación.
 | `js/adjuntos.js`, `js/grabadora.js` | Fotos y notas de voz |
 | `js/tareas.js` | Pendientes |
 | `js/iconos.js`, `js/resaltar.js` | Iconos y resaltado de la búsqueda |
-| `js/temas.js` | Temas de las reflexiones |
+| `js/temas.js` | Temas de las reflexiones y notas parecidas |
+| `js/lazos.js`, `js/conectar.js` | Hilos, conexiones y unir notas |
 | `js/notas.js` | Forma de una nota, grupos y estados |
 | `js/bd.js`, `js/almacen.js` | IndexedDB y notas en memoria |
 | `js/acciones.js`, `js/avisos.js` | Lo que se hace con una o varias notas, y cómo se confirma |

@@ -163,3 +163,24 @@ export function etiquetaDe(notas, tema) {
   const [mas] = [...usadas.values()].sort((a, b) => b.n - a.n);
   return mas?.e ?? formasDe(notas, tema)[0] ?? tema;
 }
+
+/**
+ * Las notas que más se parecen a una, por las palabras y etiquetas que comparten: pesan más
+ * las que salen en pocas notas. Entrega [{ nota, comparte }], para poder decir por qué.
+ */
+export function parecidas(notas, nota, { evitar = new Set(), maximo = 8 } = {}) {
+  const palabrasY = (n) => new Map([...palabrasDe(n), ...n.etiquetas.map((e) => [raiz(e), `#${e}`]).filter(([r]) => r !== raiz('reflexion'))]);
+  const suyas = palabrasY(nota);
+  const otras = notas.filter((n) => n.id !== nota.id && !evitar.has(n.id)).map((n) => ({ n, palabras: palabrasY(n) }));
+  const cuantas = new Map([...suyas.keys()].map((p) => [p, 1 + otras.filter((o) => o.palabras.has(p)).length]));
+  const total = otras.length + 1;
+  const rara = Math.max(4, total * 0.03);
+  return otras.map(({ n, palabras }) => {
+    const comunes = [...suyas.keys()].filter((p) => palabras.has(p)).sort((a, b) => cuantas.get(a) - cuantas.get(b));
+    const peso = comunes.reduce((s, p) => s + Math.log((total + 1) / cuantas.get(p)), 0) / Math.sqrt(palabras.size + 4);
+    return { nota: n, comunes, peso };
+  }).filter(({ comunes }) => comunes.length > 1 || (comunes.length && cuantas.get(comunes[0]) <= rara))
+    .sort((a, b) => b.peso - a.peso || b.nota.creada - a.nota.creada)
+    .slice(0, maximo)
+    .map(({ nota: n, comunes }) => ({ nota: n, comparte: comunes.slice(0, 3).map((p) => suyas.get(p)) }));
+}

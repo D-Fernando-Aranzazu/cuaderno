@@ -1,6 +1,6 @@
 // Elegir varias notas de una lista: mantener presionada una para empezar, tocar las demás
 // y actuar sobre todas. El botón atrás de Android sale, como en el resto del celular.
-import { ponerEstado, ponerEtiquetas, ponerGrupo, tirar } from './acciones.js';
+import { conectarEntreSi, desconectarEntreSi, ponerEstado, ponerEtiquetas, ponerGrupo, tirar, unirNotas } from './acciones.js';
 import { soltarAviso } from './avisos.js';
 import { h } from './h.js';
 import { icono } from './iconos.js';
@@ -42,11 +42,15 @@ export function crearSeleccion({ lista, halladas, resto }) {
       menu(b, 'Estado', opcionesEstado(null, async (estado) => listo(await ponerEstado(ids, estado))));
     })),
     reflexion: accion('farol', 'Reflexión', (_, ids) => ponerGrupo(ids, 'reflexion')),
-    nota: accion('hoja', 'Nota o dato', (_, ids) => ponerGrupo(ids, 'nota')),
+    nota: accion('hoja', 'Nota', (_, ids) => ponerGrupo(ids, 'nota')),
     etiqueta: accion('etiqueta', 'Etiquetas', async (_, ids) => {
       const cambios = await elegirEtiquetas(lasElegidas());
       return cambios && ponerEtiquetas(ids, cambios);
     }),
+    unir: accion('lazo', 'Unir', (b, ids) => new Promise((listo) => {
+      const opcion = (texto, dibujo, hacer) => ({ texto, dibujo: icono(dibujo), accion: async () => listo(await hacer(ids)) });
+      menu(b, 'Unir', [opcion('Conectar entre sí', 'lazo', conectarEntreSi), opcion('Unir en una sola nota', 'hoja', unirNotas), opcion('Desconectar', 'cerrar', desconectarEntreSi)]);
+    })),
     papelera: accion('papelera', 'Papelera', (_, ids) => tirar(ids), 'peligro'),
   };
   const abajo = h('div', { class: 'barra-acciones', role: 'toolbar', 'aria-label': 'Qué hacer con las seleccionadas', hidden: true }, Object.values(botones));
@@ -78,6 +82,7 @@ export function crearSeleccion({ lista, halladas, resto }) {
     botones.nota.disabled = !reflexiones;
     botones.reflexion.disabled = reflexiones === suyas.length;
     botones.etiqueta.disabled = !suyas.length;
+    botones.unir.disabled = suyas.length < 2;
     botones.papelera.disabled = !suyas.length;
   }
 

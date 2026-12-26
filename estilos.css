@@ -246,6 +246,8 @@ dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 /* Menú corto junto a un botón */
 .menu-corto { position: fixed; inset: auto; margin: 0; padding: 6px; min-width: 190px; border: 1px solid var(--linea); border-radius: 18px; background: var(--elevado); color: var(--texto); box-shadow: 0 10px 30px rgb(4 14 17 / .45); }
 .menu-corto button { width: 100%; min-height: 50px; padding: 0 16px 0 14px; border: 0; border-radius: 13px; background: none; display: flex; align-items: center; gap: 12px; text-align: left; }
+.menu-corto button { white-space: nowrap; }
+.menu-corto svg { flex: none; width: 23px; height: 23px; }
 .menu-corto button[aria-checked="true"] { background: var(--superficie); font-weight: 650; }
 
 /* Temas */
@@ -266,6 +268,30 @@ dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .tema-abierto { display: grid; gap: 10px; padding: 16px 18px 18px; border-radius: 4px 22px 22px 22px; background: var(--superficie); }
 .tema-abierto .cabecera { margin: -6px -10px -6px 0; }
 .tema-abierto h1 { font: 600 1.35rem/1.25 var(--voz); }
+
+/* Notas unidas. El hilo se lee de arriba abajo, como el camino: un punto por nota. */
+.nota .pie .lazo { display: inline-flex; align-items: center; gap: 3px; min-width: 40px; }
+.lazo svg { width: 18px; height: 18px; }
+.breve { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 1.02rem/1.45 var(--voz); white-space: pre-line; }
+.hilo, .conexiones { display: grid; }
+.hilo li { position: relative; padding-left: 24px; }
+.hilo li::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 0; border-left: 2px dotted var(--linea); }
+.hilo li:first-child::before { top: 20px; }
+.hilo li:last-child::before { bottom: calc(100% - 20px); }
+.hilo li::after { content: ""; position: absolute; left: 2px; top: 15px; width: 10px; height: 10px; border-radius: 50%; background: var(--linea); }
+.hilo .actual::after { background: var(--farol); }
+.hilo a, .hilo div, .conexiones a { display: block; min-width: 0; padding: 8px 0; text-decoration: none; }
+.hilo small, .conexiones small, .elegibles small { color: var(--suave); font-size: .86rem; }
+.hilo .actual .breve { color: var(--suave); }
+.conexiones li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--linea); }
+.conexiones a { flex: 1; }
+.conexiones .boton-icono { color: var(--suave); margin-right: -10px; }
+.resultados { display: grid; gap: 8px; max-height: 46dvh; overflow: auto; margin-inline: -6px; padding-inline: 6px; }
+.elegibles button { position: relative; width: 100%; padding: 10px 0 10px 36px; border: 0; border-bottom: 1px solid var(--linea); background: none; text-align: left; }
+.elegibles button::before { content: ""; position: absolute; left: 2px; top: 13px; width: 22px; height: 22px; border: 2px solid var(--suave); border-radius: 7px; }
+.elegibles [aria-checked="true"]::before { border-color: var(--farol); background: var(--farol); }
+.elegibles [aria-checked="true"]::after { content: ""; position: absolute; left: 10px; top: 16px; width: 6px; height: 12px; border: solid var(--sobre-farol); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.boton svg { flex: none; width: 21px; height: 21px; }
 
 /* Estado: círculo vacío, medio o lleno. La forma basta, sin depender del color. */
 .punto { width: 44px; height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; display: grid; place-items: center; }
@@ -385,7 +411,8 @@ dialog::backdrop { background: rgb(4 14 17 / .7); }
 /* En una pantalla estrecha los estados van con su círculo encima, sin partir palabras. */
 @media (max-width: 379px) {
   .segmentos button { flex-direction: column; gap: 3px; padding-inline: 2px; font-size: .84rem; overflow-wrap: normal; }
-  .barra-acciones button { font-size: .72rem; }
+  .barra-acciones { padding-inline: 0; }
+  .barra-acciones button { padding-inline: 0; font-size: .68rem; overflow-wrap: normal; }
 }
 /* Con el dictado activado son cinco botones: deben caber redondos y sin tocar el borde. */
 @media (max-width: 399px) {

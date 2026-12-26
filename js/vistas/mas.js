@@ -6,6 +6,7 @@ import * as almacen from '../almacen.js';
 import { ajustes } from '../almacen.js';
 import { ARCHIVO, elegir, estado as estadoCarpeta, puedeCarpeta, reactivar, soltar } from '../carpeta.js';
 import { hacerCopia } from '../copia.js';
+import { completarParejas } from '../lazos.js';
 import { aDiario, aJSON, aMarkdown, leerJSON, masNuevasAqui, nombreAdjunto, porFusionar } from '../exportar.js';
 import { claveDia, haceCuanto, hora } from '../fechas.js';
 import { avisar, confirmar, esperando, intentar } from '../avisos.js';
@@ -120,10 +121,15 @@ export function vistaExportar(raiz) {
       }
       const previas = almacen.todas();
       const cambios = porFusionar(previas, notas);
-      await esperando(() => almacen.guardar(cambios));
+      await esperando(() => almacen.guardar(completarParejas(previas, cambios)));
+      // Las de aquí más nuevas que solo recibieron conexiones no cuentan como traídas.
+      const edicion = new Map(previas.map((n) => [n.id, n.modificada]));
+      const traidas = cambios.filter((n) => edicion.get(n.id) !== n.modificada).length;
+      const conectadas = cambios.length - traidas;
       const suyas = masNuevasAqui(previas, notas).length;
-      confirmar([!cambios.length ? 'La copia no traía nada nuevo' : `Guardado: ${cambios.length} ${cambios.length === 1 ? 'nota traída' : 'notas traídas'} de la copia`,
-        `${notas.length - cambios.length - suyas} ya estaban al día`,
+      confirmar([!cambios.length ? 'La copia no traía nada nuevo' : `Guardado: ${traidas} ${traidas === 1 ? 'nota traída' : 'notas traídas'} de la copia`,
+        conectadas && `${conectadas} ${conectadas === 1 ? 'recibió' : 'recibieron'} solo sus conexiones`,
+        `${Math.max(0, notas.length - traidas - suyas)} ya estaban al día`,
         suyas && `${suyas} ${suyas === 1 ? 'se quedó como está aquí porque la editaste' : 'se quedaron como están aquí porque las editaste'} después de esa copia`,
         danadas && `${danadas} dañadas no se pudieron leer`].filter(Boolean).join('. '), null, { ms: 15000 });
     }),

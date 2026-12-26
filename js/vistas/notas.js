@@ -3,23 +3,23 @@
 // que cambiar un estado redibuja una fila y no la lista.
 import * as almacen from '../almacen.js';
 import { ajustes, derivado } from '../almacen.js';
-import { ponerEtiquetas } from '../acciones.js';
+import { ponerEtiquetas, renombrarEtiqueta } from '../acciones.js';
 import { miniatura } from '../adjuntos.js';
 import { soltarAviso } from '../avisos.js';
 import { TIPOS, filtrar } from '../busqueda.js';
 import { contar, clave } from '../etiquetas.js';
 import { claveDia, desdeClave, inicioDia, nombreDia } from '../fechas.js';
-import { filaNota } from '../fila.js';
+import { cuantasUnidas, filaNota } from '../fila.js';
 import { h } from '../h.js';
 import { icono } from '../iconos.js';
-import { ESTADOS, GRUPOS, ORDEN_ESTADOS, REFLEXION, esReflexion, grupoDe } from '../notas.js';
+import { ESTADOS, GRUPOS, ORDEN_ESTADOS, REFLEXION, enBreve, esReflexion, grupoDe } from '../notas.js';
 import { palabrasBuscadas, quitarResaltado, resaltar } from '../resaltar.js';
 import { crearSeleccion } from '../seleccion.js';
 import { etiquetaDe, formasDe, hablaDe, raiz as raizDe } from '../temas.js';
 import { segmentos } from '../ui.js';
 
 const PAGINA = 60;
-const CLAVES = ['grupo', 'estado', 'tipo', 'etiqueta', 'dia', 'tema'];
+const CLAVES = ['grupo', 'estado', 'tipo', 'etiqueta', 'dia', 'tema', 'con'];
 
 const etiquetasDe = {
   '': derivado(() => contar(almacen.vivas())),
@@ -51,6 +51,7 @@ export function vistaNotas(raiz, parametros) {
     tipo: permitido('tipo', TIPOS),
     dia: desdeClave(leer('dia')) ? leer('dia') : '',
     tema: leer('tema'),
+    con: leer('con'), // una nota y todas las que van con ella
     grupo: permitido('grupo', GRUPOS),
   };
   // Sin nada pedido se abre el grupo que se estaba usando. El estado y los temas son de las reflexiones.
@@ -76,7 +77,8 @@ export function vistaNotas(raiz, parametros) {
   const cuenta = h('p', { class: 'nota-suave', role: 'status' });
   const verTemas = h('a', { class: 'boton texto', href: '#/temas' }, icono('temas'), 'Temas');
   const elegir = h('button', { type: 'button', class: 'boton texto', onclick: () => seleccion.empezar() }, icono('elegir'), 'Seleccionar');
-  const encabezado = h('div', { class: 'encabezado-lista' }, cuenta, verTemas, elegir);
+  const renombrar = h('button', { type: 'button', class: 'boton texto', onclick: async () => { const nueva = await renombrarEtiqueta(filtro.etiqueta); if (nueva) cambiar({ etiqueta: nueva }, { conAviso: true }); } }, icono('etiqueta'), 'Renombrar');
+  const encabezado = h('div', { class: 'encabezado-lista' }, cuenta, verTemas, renombrar, elegir);
   const cajaTema = h('div', { class: 'tema-abierto', hidden: true });
   const lista = h('div', { class: 'lista' });
   const final = h('div');
@@ -84,7 +86,7 @@ export function vistaNotas(raiz, parametros) {
   const filtros = h('div', { class: 'filtros' }, grupos, estados, etiquetas);
   const seleccion = crearSeleccion({ lista, halladas: () => halladas, resto: [buscador, filtros, encabezado, cajaTema] });
 
-  function cambiar(cambios) {
+  function cambiar(cambios, { conAviso = false } = {}) {
     Object.assign(filtro, cambios);
     visibles = PAGINA;
     const p = new URLSearchParams();
@@ -92,7 +94,7 @@ export function vistaNotas(raiz, parametros) {
     CLAVES.forEach((k) => filtro[k] && p.set(k, filtro[k]));
     // Se anota en la dirección para que «atrás» devuelva a la misma búsqueda.
     history.replaceState(null, '', `#/notas${p.size ? `?${p}` : ''}`);
-    soltarAviso();
+    if (!conAviso) soltarAviso();
     pintar();
   }
 
@@ -134,9 +136,18 @@ export function vistaNotas(raiz, parametros) {
     ]);
   }
 
-  /** Lo que se puede hacer con un tema: ponerle su etiqueta a todas de una vez. */
+  /** Lo que encabeza un tema o un grupo de notas unidas. En un tema, ponerle su etiqueta a todas de una vez. */
   function pintarTema() {
-    cajaTema.hidden = !filtro.tema;
+    cajaTema.hidden = !filtro.tema && !filtro.con;
+    if (filtro.con) {
+      const centro = almacen.obtener(filtro.con);
+      cajaTema.replaceChildren(
+        h('div', { class: 'cabecera' }, h('h1', {}, 'Van juntas'),
+          h('button', { type: 'button', class: 'boton-icono', 'aria-label': 'Ver todas las notas', onclick: () => cambiar({ con: '' }) }, icono('cerrar'))),
+        h('p', { class: 'nota-suave' }, centro ? 'De la más vieja a la más nueva. Para dejarlas en una sola, toca Seleccionar, Todas y Unir.' : 'Esa nota ya no existe.'),
+        centro ? h('p', { class: 'breve' }, enBreve(centro)) : '');
+      return;
+    }
     if (!filtro.tema) return;
     const nombre = formasDe(almacen.vivas(), filtro.tema)[0] ?? filtro.tema;
     const etiqueta = etiquetaDe(almacen.vivas(), filtro.tema);
@@ -155,10 +166,11 @@ export function vistaNotas(raiz, parametros) {
   let dias = new Map(); // día -> { titulo, ul }
   function fila(n, conDia) {
     const previa = filas.get(n.id);
-    if (previa?.nota === n && previa.conDia === conDia) return previa.li;
+    const unidas = cuantasUnidas(n); // puede cambiar aunque la nota sea la misma
+    if (previa?.nota === n && previa.conDia === conDia && previa.unidas === unidas) return previa.li;
     const li = filaNota(n, { conDia });
     seleccion.pintarFila(li);
-    filas.set(n.id, { nota: n, conDia, li });
+    filas.set(n.id, { nota: n, conDia, unidas, li });
     // Si el foco estaba en la fila que se reemplaza, pasa a la nueva.
     if (previa?.li.contains(document.activeElement)) {
       const donde = document.activeElement.classList[0];
@@ -183,13 +195,14 @@ export function vistaNotas(raiz, parametros) {
   function pintar(cambio) {
     if (cambio?.nuevoDia) { filas.clear(); dias.clear(); }
     const vivas = almacen.vivas();
-    const { estado, tipo, grupo, ...comunes } = filtro;
-    const deTodo = filtrar(vivas, comunes);
+    const { estado, tipo, grupo, con, ...comunes } = filtro;
+    const unidas = con && almacen.lazos().juntas(con);
+    const deTodo = filtrar(con ? vivas.filter((n) => n.id === con || unidas.has(n.id)) : vivas, comunes);
     const base = grupo ? deTodo.filter((n) => grupoDe(n) === grupo) : deTodo;
     halladas = estado || tipo ? filtrar(base, { estado, tipo }) : base;
     // Lo que vuelve se lee como una agenda: primero lo más cercano. Un tema, desde su origen.
     if (tipo === 'vuelve') halladas = [...halladas].sort((a, b) => a.vuelve.localeCompare(b.vuelve) || a.creada - b.creada);
-    else if (filtro.tema) halladas = [...halladas].reverse();
+    else if (filtro.tema || con) halladas = [...halladas].reverse();
 
     const enReflexiones = deTodo.filter(esReflexion).length;
     cuentas.get('').textContent = String(deTodo.length);
@@ -199,9 +212,10 @@ export function vistaNotas(raiz, parametros) {
     pintarFiltros(base);
     pintarTema();
 
-    const filtrando = filtro.consulta.trim() || estado || tipo || filtro.etiqueta || filtro.dia || filtro.tema;
+    const filtrando = filtro.consulta.trim() || estado || tipo || filtro.etiqueta || filtro.dia || filtro.tema || con;
     encabezado.hidden = !halladas.length;
     verTemas.hidden = grupo !== 'reflexion' || Boolean(filtrando);
+    renombrar.hidden = !filtro.etiqueta || clave(filtro.etiqueta) === REFLEXION;
     const [una, varias] = grupo === 'reflexion' ? ['reflexión', 'reflexiones'] : ['nota', 'notas'];
     cuenta.textContent = grupo === 'nota' && !filtrando ? 'El farol pasa una nota a Reflexiones.' : `${halladas.length} ${halladas.length === 1 ? una : varias}`;
 

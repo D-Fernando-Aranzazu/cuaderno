@@ -1,6 +1,6 @@
 {
   "name": "cuaderno",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
   "type": "module",
   "description": "Cuaderno personal de ideas: PWA sin servidor, sin IA y sin dependencias",

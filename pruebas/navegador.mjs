@@ -7,7 +7,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const PARTES = [
-  ['guardar'], ['uso'], ['archivos'], ['entorno'], ['seleccion'], ['grupos'], ['ventanas'],
+  ['guardar'], ['uso'], ['archivos'], ['entorno'], ['seleccion'], ['grupos'], ['ventanas'], ['lazos'],
   ['actualizar', { DESDE: '2.3.0' }], ['actualizar', { DESDE: '1.0' }],
 ];
 // Miden tiempos: van al final y de a una, para que las demás no las frenen.

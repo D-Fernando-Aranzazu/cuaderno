@@ -2,6 +2,7 @@
 // tres estados; el farol la pasa de un grupo al otro.
 import { ponerEstado, ponerGrupo } from './acciones.js';
 import { verAdjuntos } from './adjuntos.js';
+import { lazos } from './almacen.js';
 import { claveDia, cuandoVuelve, hora, nombreDia } from './fechas.js';
 import { h } from './h.js';
 import { icono } from './iconos.js';
@@ -14,9 +15,13 @@ async function conEspera(boton, accion) {
   try { await accion(); } finally { boton.classList.remove('esperando'); }
 }
 
+/** Con cuántas notas va esta, por el hilo o por conexión. */
+export const cuantasUnidas = (n) => lazos().juntas(n.id).size;
+
 /** quieta: sin controles, como en la papelera. */
 export function filaNota(n, { conDia = false, quieta = false } = {}) {
   const reflexion = esReflexion(n);
+  const unidas = quieta ? 0 : cuantasUnidas(n);
   const destino = `#/nota/${encodeURIComponent(n.id)}`;
   const abrir = (e) => {
     if (!e.target.closest('a, button, label') && !getSelection().toString()) location.hash = destino;
@@ -36,7 +41,7 @@ export function filaNota(n, { conDia = false, quieta = false } = {}) {
         h('time', { datetime: claveDia(n.creada) }, conDia ? `${nombreDia(n.creada)}, ${hora(n.creada)}` : hora(n.creada))),
       n.fijada && h('span', {}, 'Fijada'),
       porVolver(n) ? h('span', { class: 'cuando' }, `Vuelve ${cuandoVuelve(n.vuelve)}`) : reflexion && n.estado !== 'abierta' && h('span', {}, ESTADOS[n.estado]),
-      n.continua && h('span', {}, 'Continúa otra idea'),
+      unidas > 0 && h('a', { class: 'lazo', href: `#/notas?con=${encodeURIComponent(n.id)}`, 'aria-label': `Unida a ${unidas} ${unidas === 1 ? 'nota' : 'notas'}. Verlas juntas` }, icono('lazo'), String(unidas)),
       !quieta && h('button', {
         type: 'button', class: `farol ${reflexion ? 'encendido' : ''}`, title: nombrePaso, 'aria-label': nombrePaso,
         onclick: (e) => conEspera(e.currentTarget, () => ponerGrupo([n.id], reflexion ? 'nota' : 'reflexion')),

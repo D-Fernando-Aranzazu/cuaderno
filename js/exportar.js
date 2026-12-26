@@ -2,6 +2,7 @@
 import { clave, contar, extraer } from './etiquetas.js';
 import { claveDia, desdeClave, hora } from './fechas.js';
 import { ESTADOS, esReflexion, porVolver } from './notas.js';
+import { tejer } from './lazos.js';
 import { leerTarea } from './tareas.js';
 
 export function aJSON(notas, ahora = new Date(), extra = {}) {
@@ -49,15 +50,25 @@ export function leerJSON(texto) {
       fijada: n.fijada === true,
       continua: typeof n.continua === 'string' ? n.continua : null,
       vuelve: typeof n.vuelve === 'string' && desdeClave(n.vuelve) !== null ? n.vuelve : null,
+      // Una copia de antes de la 3.1 no las trae: eso es distinto de no tener ninguna.
+      ...(Array.isArray(n.conexiones) ? { conexiones: [...new Set(n.conexiones)].filter((x) => typeof x === 'string' && x && x !== n.id) } : {}),
       borrada: numero(n.borrada) ? n.borrada : null,
     })),
   };
 }
 
-/** Notas de la copia que hay que escribir: las nuevas y las editadas después. */
+/**
+ * Notas de la copia que hay que escribir: las nuevas y las editadas después. Cuando gana la de
+ * aquí pero nunca tuvo conexiones, recibe las de la copia y nada más.
+ */
 export function porFusionar(existentes, entrantes) {
   const actuales = new Map(existentes.map((n) => [n.id, n]));
-  return entrantes.filter((n) => !actuales.has(n.id) || n.modificada > actuales.get(n.id).modificada);
+  return entrantes.flatMap((n) => {
+    const aqui = actuales.get(n.id);
+    if (!aqui) return [n];
+    if (n.modificada > aqui.modificada) return [n.conexiones || !aqui.conexiones ? n : { ...n, conexiones: aqui.conexiones }];
+    return !aqui.conexiones && n.conexiones?.length ? [{ ...aqui, conexiones: n.conexiones }] : [];
+  });
 }
 
 /** Notas de la copia que se quedan como están aquí porque la de aquí se editó más tarde. */
@@ -75,15 +86,18 @@ export function nombreArchivo(etiqueta) {
   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n) ? `${n}_` : n;
 }
 
+const enlaceObsidian = (o) => `[[${o.archivo}#^${o.bloque}|una idea del ${o.dia}]]`;
 const idBloque = (n) => `n-${n.id.replace(/[^a-zA-Z0-9-]/g, '')}`;
 
-function notaEnMarkdown(n, archivoDe) {
+function notaEnMarkdown(n, archivoDe, lazos) {
   const lineas = esReflexion(n) ? [`**Estado:** ${ESTADOS[n.estado]}`] : [];
   if (porVolver(n)) lineas.push(`**Vuelve:** ${n.vuelve}`);
   if (n.continua && archivoDe.has(n.continua)) {
     const o = archivoDe.get(n.continua);
-    lineas.push(`**Continúa:** [[${o.archivo}#^${o.bloque}|una idea del ${o.dia}]]`);
+    lineas.push(`**Continúa:** ${enlaceObsidian(o)}`);
   }
+  const conectadas = lazos.conectadas(n.id).map((x) => archivoDe.get(x.id)).filter(Boolean);
+  if (conectadas.length) lineas.push(`**Conectada con:** ${conectadas.map(enlaceObsidian).join(', ')}`);
   // El identificador de bloque va separado por líneas en blanco, como pide Obsidian.
   return [`## ${claveDia(n.creada)} ${hora(n.creada)}`, '', ...lineas, ...(lineas.length ? [''] : []), ...(n.texto ? [n.texto, ''] : []), ...n.adjuntos.flatMap((a) => [`![[${nombreAdjunto(a)}]]`, '']), `^${idBloque(n)}`, ''].join('\n');
 }
@@ -109,12 +123,13 @@ export function aMarkdown(notas) {
       }
     }
   }
+  const lazos = tejer(notas);
   const archivos = grupos.map((g) => ({
     nombre: `Cuaderno/${g.archivo}.md`,
     contenido: [
       '---', ...(g.etiqueta ? ['tags:', `  - "${g.etiqueta}"`] : []), `notas: ${g.total}`, 'origen: Cuaderno', '---', '',
       `# ${g.etiqueta || 'Sin etiqueta'}`, '',
-      ...g.notas.map((n) => notaEnMarkdown(n, archivoDe)),
+      ...g.notas.map((n) => notaEnMarkdown(n, archivoDe, lazos)),
     ].join('\n'),
   }));
   archivos.push({

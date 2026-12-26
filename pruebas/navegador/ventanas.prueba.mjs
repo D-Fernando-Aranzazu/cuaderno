@@ -95,7 +95,7 @@ await parte('ventanas', 8746, async ({ c, v, paso }) => {
     await ir('#/mas');
     const total = await js(`(${base}).then(x => x.length)`);
     await hasta(`document.getElementById('vista').innerText.includes('Comprobado ahora: ${total} notas guardadas en el disco')`);
-    assert.match(await js("document.getElementById('vista').innerText"), /Cuaderno 3\.0\.0/);
+    assert.match(await js("document.getElementById('vista').innerText"), /Cuaderno 3\.\d+\.\d+/);
   });
   await paso('sin errores en la consola', async () => assert.deepEqual([...v.errores.filter((e) => !/ERR_(INTERNET_DISCONNECTED|CONNECTION_REFUSED)/.test(e)), ...w.errores], []));
 });

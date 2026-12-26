@@ -32,6 +32,7 @@ export function crearNota(texto, extra = {}) {
     adjuntos: [], // fotos y audios: { id, tipo, mime, … }; el contenido va aparte
     fijada: false,
     continua: null, // id de la nota de la que nace esta
+    conexiones: [], // ids de notas relacionadas; cada pareja se guarda en las dos
     vuelve: null, // día en que debe reaparecer en Escribir: «2026-12-27»
     borrada: null, // fecha en que fue a la papelera
     ...extra,
@@ -45,7 +46,11 @@ export function conEtiquetas(texto, nuevas) {
   return faltan.length ? `${texto.trimEnd()} ${faltan.map((e) => `#${e}`).join(' ')}`.trimStart() : texto;
 }
 
-/** Completa las notas guardadas por versiones anteriores, que no tenían estos campos. */
+/**
+ * Completa las notas guardadas por versiones anteriores, que no tenían estos campos. Las
+ * `conexiones` se dejan sin poner: así se sabe que la nota nunca las tuvo y puede recibir
+ * las de una copia aunque aquí se haya editado después.
+ */
 export const alDia = (n) => ({ ...n, adjuntos: n.adjuntos ?? [], fijada: n.fijada ?? false, vuelve: n.vuelve ?? null });
 
 /**

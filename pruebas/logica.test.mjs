@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contar, enCurso, extraer, sinEtiqueta, sugerir } from '../js/etiquetas.js';
+import { cambiarEtiqueta, contar, enCurso, extraer, sinEtiqueta, sugerir } from '../js/etiquetas.js';
+import { completarParejas, fundir, relevar, tejer, unirTextos } from '../js/lazos.js';
 import { cambiosListo, cambiosVuelta, conEtiquetas, crearNota, enBreve, esReflexion, porVolver, textoEnGrupo } from '../js/notas.js';
 import { filtrar } from '../js/busqueda.js';
 import { candidatas, notaVieja, reencuentro, resumenSemana, sinCopia, ultimaCon, vuelvenHoy } from '../js/resumen.js';
 import { apariciones } from '../js/resaltar.js';
-import { etiquetaDe, hablaDe, raiz, temas } from '../js/temas.js';
+import { etiquetaDe, hablaDe, parecidas, raiz, temas } from '../js/temas.js';
 import { alternarTarea, desmarcar, ponerTarea, seguirLista, tienePendientes } from '../js/tareas.js';
 import { claveDia, cuandoVuelve, enUnMes, haceCuanto, haceUnMes, inicioSemana, nombreDia, opcionesVuelta } from '../js/fechas.js';
 
@@ -207,4 +208,68 @@ test('temas: al poner la etiqueta el tema queda ordenado, y se usa la que ya exi
   assert.equal(etiquetaDe(ns, t.clave), 'miedos');
   const puestas = ns.map((n) => (hablaDe(n, t.clave) ? nota(conEtiquetas(n.texto, ['miedos']), n.creada) : n));
   assert.equal(temas(puestas)[0].sinEtiqueta, 0);
+});
+const ids = (l) => [...l].map((n) => n.id ?? n);
+const con = (id, creada, extra) => nota(`Nota ${id}`, creada, { id, ...extra });
+test('el hilo sale completo y en orden desde cualquiera de sus notas', () => {
+  const ns = [con('d', 4, { continua: 'c' }), con('a', 1), con('c', 3, { continua: 'b' }), con('b', 2, { continua: 'a' }), con('x', 9)];
+  const l = tejer(ns);
+  for (const id of ['a', 'b', 'c', 'd']) assert.deepEqual(ids(l.hilo(id)), ['a', 'b', 'c', 'd'], id);
+  assert.deepEqual(l.hilo('x'), []);
+  // Con dos continuaciones, cada rama va seguida.
+  const ramas = tejer([con('a', 1), con('b', 2, { continua: 'a' }), con('c', 3, { continua: 'a' }), con('b2', 4, { continua: 'b' })]);
+  assert.deepEqual(ids(ramas.hilo('c')), ['a', 'b', 'b2', 'c']);
+});
+test('el hilo resiste notas que faltan, en la papelera o en círculo', () => {
+  const falta = tejer([con('b', 2, { continua: 'no-existe' }), con('c', 3, { continua: 'b' }), con('d', 4, { continua: 'no-existe' })]);
+  assert.deepEqual(ids(falta.hilo('c')), ['b', 'c', 'd'], 'siguen juntas aunque falte el origen');
+  const tirada = tejer([con('a', 1), con('b', 2, { continua: 'a', borrada: 5 }), con('c', 3, { continua: 'b' })]);
+  assert.deepEqual(ids(tirada.hilo('a')), ['a', 'c']);
+  const circulo = tejer([con('a', 1, { continua: 'b' }), con('b', 2, { continua: 'a' }), con('s', 3, { continua: 's' })]);
+  assert.deepEqual(ids(circulo.hilo('a')).sort(), ['a', 'b']);
+  assert.deepEqual(circulo.hilo('s'), []);
+  assert.deepEqual(tejer([]).hilo('nada'), []);
+});
+test('conexiones: basta con que lo diga una; ignora las que no existen, la papelera y a sí misma', () => {
+  const l = tejer([con('a', 1, { conexiones: ['b', 'nadie', 'a', 'z'] }), con('b', 2), con('z', 3, { borrada: 9 }), con('c', 4, { continua: 'b', conexiones: ['b'] })]);
+  assert.deepEqual([ids(l.conectadas('a')), ids(l.conectadas('b')), ids(l.conectadas('z'))], [['b'], ['a', 'c'], ['a']]);
+  assert.deepEqual([...l.juntas('b')].sort(), ['a', 'c'], 'por el hilo y por conexión cuenta una vez');
+});
+test('unir textos no pierde palabras y junta las etiquetas al final', () => {
+  assert.equal(unirTextos(['El miedo #reflexion #mesa', 'Sigue el miedo\ncon dos líneas #reflexion', 'Mi #gym de hoy']), 'El miedo\n\nSigue el miedo\ncon dos líneas\n\nMi #gym de hoy #reflexion #mesa');
+  assert.equal(unirTextos(['- [ ] pan', '- [x] leche #compras']), '- [ ] pan\n\n- [x] leche #compras');
+  assert.equal(unirTextos(['#a', '#b']), '#a #b');
+  assert.equal(unirTextos(['', 'Pie de foto']), 'Pie de foto');
+  assert.equal(unirTextos(['Voy por el #1', 'fin']), 'Voy por el #1\n\nfin', '#1 no es etiqueta: se queda en su sitio');
+  assert.equal(unirTextos(['Ver https://a.co/#parte', 'fin']), 'Ver https://a.co/#parte\n\nfin');
+});
+test('fundir: la que queda reúne fotos, estado, día y lazos de todas', () => {
+  const foto = (id) => ({ id, tipo: 'imagen', mime: 'image/webp' });
+  const r = fundir([con('a', 1, { texto: 'A', adjuntos: [foto('f1')], conexiones: ['b', 'x'], continua: 'c' }),
+    nota('B #reflexion', 2, { id: 'b', estado: 'resuelta', adjuntos: [foto('f1'), foto('f2')], conexiones: ['a', 'y'], fijada: true, continua: 'o' }),
+    nota('C', 3, { id: 'c', vuelve: '2026-12-27' })]);
+  assert.deepEqual(r, { texto: 'A\n\nB\n\nC #reflexion', adjuntos: [foto('f1'), foto('f2')], estado: 'retomar', vuelve: '2026-12-27', fijada: true, continua: 'o', conexiones: ['x', 'y'] });
+  assert.deepEqual(relevar(con('h', 9, { continua: 'b', conexiones: ['a', 'b'] }), new Set(['b', 'c']), 'a'), { continua: 'a', conexiones: ['a'] });
+  assert.deepEqual(relevar(con('h', 9), new Set(['b']), 'a'), {});
+});
+test('al unir copias la pareja queda escrita en las dos, sin contar como edición', () => {
+  const b = nota('b', 5, { id: 'b' });
+  const r = completarParejas([b], [con('a', 9, { conexiones: ['b', 'no-existe'] })]);
+  assert.deepEqual(r.map((n) => [n.id, n.conexiones, n.modificada]), [['a', ['b', 'no-existe'], 9], ['b', ['a'], 5]]);
+});
+test('renombrar una etiqueta en su sitio, sin repetir la que ya estaba', () => {
+  assert.equal(cambiarEtiqueta('Hoy #gimnasio y ya', 'gimnasio', 'gym'), 'Hoy #gym y ya');
+  assert.equal(cambiarEtiqueta('Press #Gimnasio #gym', 'gimnasio', 'gym'), 'Press #gym');
+  assert.equal(cambiarEtiqueta('Leí #libro/etica #libros', 'libro', 'lectura'), 'Leí #lectura/etica #libros');
+  assert.equal(cambiarEtiqueta('Idea #Reflexión', 'reflexion', 'reflexion'), 'Idea #reflexion');
+  assert.equal(cambiarEtiqueta('https://a.co/x?y=#gym #gym', 'gym', 'fuerza'), 'https://a.co/x?y=#gym #fuerza');
+});
+test('parecidas: por palabras poco comunes, y dice cuáles', () => {
+  const ns = [nota('El miedo a decidir', 1), nota('Decidir sin miedo', 2), nota('Comprar pan', 3), nota('Leí a Spinoza #spinoza', 4), nota('El deseo #spinoza', 5), ...Array.from({ length: 60 }, (_, i) => nota(`Pan número ${i}`, 10 + i))];
+  const [p] = parecidas(ns, ns[0]);
+  assert.equal(p.nota, ns[1]);
+  assert.deepEqual([...p.comparte].sort(), ['decidir', 'miedo']);
+  assert.deepEqual(parecidas(ns, ns[3]).map((x) => x.nota.texto), ['El deseo #spinoza']);
+  assert.deepEqual(parecidas(ns, ns[2]), [], 'una palabra que está en todas no une');
+  assert.deepEqual(parecidas(ns, ns[0], { evitar: new Set([ns[1].id]) }), []);
 });
