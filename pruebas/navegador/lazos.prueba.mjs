@@ -1,7 +1,7 @@
 // Notas unidas: el hilo completo, conectar, desconectar, unir varias en una, y que las
 // conexiones entren y salgan por las copias.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { leerZip } from '../../js/zip.js';
 import { AVISO, EN_DISCO as base, boton, esperar, parte, sembrar } from './arnes.mjs';
@@ -158,6 +158,33 @@ await parte('lazos', 8749, async ({ c, v, paso }) => {
     assert.equal((await disco(b)).fijada, true, 'lo editado aquí se respeta');
     await v.archivo('#vista input[type=file]', ruta);
     await hasta(`${AVISO}.includes('no traía nada nuevo')`, 'importarlo otra vez no cambia nada', 8000);
+  });
+
+  await paso('ida y vuelta: exportar, empezar de cero e importar conserva hilos y conexiones; gana la editada más tarde', async () => {
+    const todo = async () => Object.fromEntries((await js(base)).map((n) => [n.id, n]));
+    const antes = await todo();
+    assert.ok(Object.values(antes).filter((n) => n.continua).length > 5 && Object.values(antes).filter((n) => n.conexiones?.length).length > 4, 'hay hilos y conexiones que perder');
+    // La copia del paso anterior tiene el mismo nombre: se quita para no leer la vieja.
+    readdirSync(c.descargas).forEach((f) => rmSync(join(c.descargas, f)));
+    await ir('#/exportar');
+    await v.tocar(boton('Guardar copia completa', '#vista'));
+    const copia = await c.descargado(/^cuaderno-[\d-]+\.zip$/);
+    // Un celular nuevo: sin ninguna nota.
+    await js(`import('./js/almacen.js').then(a => a.eliminar(a.todas().map(n => n.id)).then(() => 1))`);
+    assert.equal((await js(base)).length, 0);
+    await v.archivo('#vista input[type=file]', copia);
+    await hasta(`(${base}).then(x => x.length === ${Object.keys(antes).length})`, 'vuelven todas', 8000);
+    // La nota rota a propósito vuelve reparada: sin conectarse consigo misma y con la pareja completa.
+    antes.q1.conexiones = ['no-existe', 'p1'];
+    antes.p1.conexiones = ['q1'];
+    assert.deepEqual(await todo(), antes, 'cada nota idéntica, con su continua y sus conexiones');
+    // Se edita una y se desconecta otra; la misma copia, más vieja, ya no las pisa.
+    await js(`import('./js/acciones.js').then(a => a.cambiarConexiones('g3', { quitar: ['g2'] })).then(() => import('./js/almacen.js')).then(a => a.cambiar('h2', { texto: 'Editada después', continua: null })).then(() => 1)`);
+    const editado = await todo();
+    await js("document.getElementById('mensaje').replaceChildren()");
+    await v.archivo('#vista input[type=file]', copia);
+    await hasta(`${AVISO}.includes('no traía nada nuevo')`, 'la copia vieja no pisa nada', 8000);
+    assert.deepEqual(await todo(), editado);
   });
 
   await paso('a 320 px los botones caben y nada se sale', async () => {
