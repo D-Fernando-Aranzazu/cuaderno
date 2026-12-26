@@ -7,6 +7,10 @@ Un cuaderno de ideas para una sola persona. Abre con el cursor listo, guarda con
 ## Qué hace
 
 - **Escribir.** Un toque guarda. El borrador se conserva aunque se cierre la app. En el computador, `Ctrl + Enter` guarda.
+- **Guardado comprobado.** La app dice «guardada» solo cuando el disco lo confirmó. Si tarda, lo dice; si falla, explica por qué, conserva lo escrito y ofrece Reintentar. En Más se ve cuántas notas hay de verdad en el disco.
+- **Reflexiones y simples notas.** Una nota con `#reflexion` es una reflexión y lleva estado: Abierta (círculo vacío), Para retomar (medio) o Resuelta (lleno). Todo lo demás es una simple nota o un dato: se guarda, se busca y no queda pendiente. En Notas se ven por separado, y el farol de cada una la pasa de un grupo al otro con un toque.
+- **Seleccionar varias.** Mantén presionada una nota y toca las demás; mantén presionada otra para elegir todas las del medio, o usa Todas para las del filtro. Se les cambia el estado, el grupo o las etiquetas, o van a la papelera, de una vez y con Deshacer. El botón atrás sale de la selección.
+- **Temas.** Muestra las palabras que vuelven en tus reflexiones y todavía no son etiqueta. Cada una abre juntas las que hablan de eso, de la más vieja a la más nueva, y con un toque quedan todas con su etiqueta. Son cuentas sobre tus palabras, sin IA.
 - **Fotos.** Con el botón de imagen, pegando una copiada, arrastrándola en el computador o con «Compartir» desde la galería u otra app. Se reducen para ocupar poco y pierden los datos ocultos, como la ubicación.
 - **Notas de voz.** Se graban en el dispositivo, sin internet, y se escuchan a 1×, 1,5× o 2×. Guardar mientras grabas incluye el audio. Mantén presionado el icono de la app para empezar grabando.
 - **Pendientes.** El botón Lista crea casillas (`- [ ]`, las mismas de Obsidian) que se marcan con un toque.
@@ -14,11 +18,10 @@ Un cuaderno de ideas para una sola persona. Abre con el cursor listo, guarda con
 - **Lo último en esa etiqueta.** Al escribir `#gym` aparece tu nota anterior de `#gym`; con `#spinoza`, tu última idea.
 - **Repetir.** Junto a «Lo último» hay un botón que copia esa nota en el borrador: cambias los pesos o la lista de mercado y guardas. Las casillas llegan sin marcar.
 - **Vuelve.** Elige un día y la nota te espera ese día arriba en Escribir, hasta que la marques lista o la dejes para otro. No hay notificaciones: aparece al abrir la app. En Notas, el filtro «Vuelven» las ordena por fecha.
-- **Estados.** Abierta (círculo vacío), Para retomar (medio) y Resuelta (lleno). Toca el círculo para cambiarlo.
 - **Buscar.** Palabras sin importar tildes, y `#etiqueta` aunque esté a medias. Filtros por estado, fotos, pendientes, voz y enlaces. Lo que buscas sale resaltado.
 - **Continuar una idea.** Enlaza una nota nueva con la que le dio origen.
-- **Una idea vieja al día.** En Escribir reaparece algo que pensaste hace más de un mes.
-- **Domingo.** Notas por etiqueta, las que más se repiten, las que siguen abiertas y una vieja al azar.
+- **Una idea vieja al día.** En Escribir reaparece una reflexión de hace más de un mes, primero las que siguen sin resolver.
+- **Domingo.** Notas por etiqueta, lo que más se repite, las reflexiones que siguen abiertas y una vieja al azar.
 - **Ordenar.** Las notas sin etiqueta, de a una, para ratos muertos.
 - **Fijar y compartir.** Deja una nota arriba, o envíala con sus fotos a otra app.
 - **Papelera.** Nada se borra sin pasar por ella y no se vacía sola.
@@ -70,7 +73,7 @@ En Más, Exportar y copias:
 
 - **Recordatorio de copia.** Escribir muestra un botón cuando hay notas que solo existen en el dispositivo: desde 10 notas la primera vez, y después cada semana si cambiaron al menos 5.
 - **Copia automática en una carpeta.** Se elige una vez en Más → Exportar y copias (Chrome 132 o más reciente en Android). Mantiene `cuaderno-copia.json` y la carpeta `cuaderno-archivos` con fotos y audios, sin cifrar; sirve, por ejemplo, con Syncthing. Es solo de salida: no lee cambios de la carpeta ni borra nada en ella. Android puede quitar el permiso al cerrar la app; entonces Escribir muestra «Poner al día».
-- **Copia completa.** Un `.zip` con las notas en JSON, las fotos y los audios. Restaura o une cuadernos: ante una nota repetida, gana la editada más tarde.
+- **Copia completa.** Un `.zip` con las notas en JSON, las fotos y los audios. Restaura o une cuadernos: ante una nota repetida, gana la editada más tarde, y se avisa cuántas se quedaron como estaban por eso.
 - **Solo el texto, en JSON.** Más liviano, sin fotos ni audios.
 - **Markdown por etiqueta.** Descomprime en la bóveda: crea la carpeta `Cuaderno` con un archivo por etiqueta. Una nota con dos etiquetas aparece en los dos archivos. Las fotos y audios van en `Cuaderno/adjuntos`.
 - **Markdown por día.** Crea `Diario/Cuaderno/`, con líneas `- 07:40 texto #gym`, para que las consultas de tipo `tag:#gym path:Diario` las encuentren.
@@ -96,12 +99,25 @@ HTML, CSS y JavaScript sin dependencias ni compilación.
 | `js/adjuntos.js`, `js/grabadora.js` | Fotos y notas de voz |
 | `js/tareas.js` | Pendientes |
 | `js/iconos.js`, `js/resaltar.js` | Iconos y resaltado de la búsqueda |
+| `js/temas.js` | Temas de las reflexiones |
+| `js/notas.js` | Forma de una nota, grupos y estados |
 | `js/bd.js`, `js/almacen.js` | IndexedDB y notas en memoria |
+| `js/acciones.js`, `js/avisos.js` | Lo que se hace con una o varias notas, y cómo se confirma |
+| `js/fila.js`, `js/seleccion.js` | Una nota en la lista, y elegir varias |
 | `js/vistas/` | Una pantalla por archivo |
-| `sw.js` | Modo sin conexión y «Compartir con» |
+| `js/actualizacion.js`, `sw.js` | Versiones nuevas, modo sin conexión y «Compartir con» |
 
 ```
 npm run version-sw       # después de cualquier cambio: avisa al celular que hay versión nueva
 npm test                 # lógica e importador, con los ejemplos de pruebas/ejemplos
-npm run test-navegador   # recorrido completo en Chrome, con perfil temporal (necesita la etiqueta v1.0 de git)
+npm run test-navegador   # todo en Chrome real, con perfil temporal (necesita el historial de git y sus etiquetas)
 ```
+
+Cada parte de `pruebas/navegador/` se puede correr sola. Usan notas inventadas, pantalla de celular y toques de dedo, y miran lo que quedó en el disco: con 300 y 3.000 notas, con dos ventanas, con el disco lento o fallando, en segundo plano, sin internet y actualizando desde la 1.0 y la 2.3.0 reales. Para comparar tiempos con otra versión:
+
+```
+node pruebas/navegador/medir.mjs 3000
+CUADERNO=/carpeta/de/otra/version node pruebas/navegador/medir.mjs 3000
+```
+
+La versión se cambia en `package.json` y en `js/version.js`.
