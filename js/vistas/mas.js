@@ -57,7 +57,7 @@ export function vistaMas(raiz) {
           }, t)))),
       hayVoz ? h('label', { class: 'opcion' }, h('input', {
         type: 'checkbox', checked: vozAceptada(), onchange: async (e) => { if (e.target.checked) await pedirPermiso(); else ajustes.poner('voz', 'no'); pintar(); },
-      }), h('span', {}, 'Dictar con el navegador', h('br'), h('span', { class: 'nota-suave' }, 'Añade un botón que convierte tu voz en texto. En Chrome, el audio se envía a los servidores de Google. Las notas de voz y el micrófono de tu teclado no usan esta función.'))) : '',
+      }), h('span', {}, 'Dictar con el navegador', h('br'), h('span', { class: 'nota-suave' }, 'Añade un botón que convierte tu voz en texto y sigue escuchando hasta que lo detengas. En Chrome, el audio se envía a los servidores de Google. Las notas de voz y el micrófono de tu teclado no usan esta función.'))) : '',
       h('div', { class: 'bloque' }, h('h2', {}, 'Tus notas'), salud, seguro, h('p', { class: 'nota-suave' }, `Cuaderno ${VERSION}`)));
   }
   pintar();

@@ -17,7 +17,8 @@ import { REFLEXION, conEtiquetas, crearNota, enBreve, esReflexion, textoEnGrupo 
 import { notaVieja, reencuentro, resumenSemana, sinCopia, ultimaCon, vuelvenHoy } from '../resumen.js';
 import { desmarcar, ponerTarea, seguirLista } from '../tareas.js';
 import { cuerpoNota, elegirDia } from '../ui.js';
-import { crearDictado, hayVoz, vozAceptada } from '../voz.js';
+import { ponerDictado } from '../dictado.js';
+import { dictadoDelNavegador, hayVoz, vozAceptada } from '../voz.js';
 
 const $ = (id) => document.getElementById(id);
 const campo = $('campo');
@@ -47,6 +48,7 @@ let adjuntando = Promise.resolve(); // las fotos se preparan en fila y «Guardar
 let enFila = 0; // tandas de fotos sin terminar
 let fallaron = 0; // archivos ilegibles mientras «Guardar» esperaba
 let grabacion = null;
+let dictado = null;
 let repetida = null; // { antes, despues } de la última vez que se tocó Repetir
 
 function guardarBorrador() {
@@ -120,6 +122,7 @@ export const alternarGrabacion = intentar(async () => {
   if (empezando) return;
   empezando = true;
   try {
+    await dictado?.detener(); // un solo micrófono a la vez
     const tiempo = h('span', {}, '0:00');
     grabacion = await grabar((s) => { tiempo.textContent = minutos(s); });
     $('voz').setAttribute('aria-pressed', 'true');
@@ -287,7 +290,8 @@ const guardar = intentar(async () => {
   if (guardando) return; // el botón ya está diciendo «Guardando»
   guardando = true;
   try {
-    // Guardar mientras se graba termina el audio y lo incluye.
+    // Guardar mientras se graba termina el audio y lo incluye. Si se dicta, espera la última frase.
+    if (dictado?.encendido()) { pintarBoton('guardando'); await dictado.detener(); }
     await terminarGrabacion();
     if (enFila) {
       fallaron = 0;
@@ -529,25 +533,42 @@ export function iniciar() {
   $('guardar').addEventListener('pointerdown', (e) => e.preventDefault()); // el teclado sigue abierto
   $('guardar').addEventListener('click', guardar);
 
-  if (hayVoz) {
-    const boton = $('microfono');
-    const dictado = crearDictado({
-      alTexto: (t) => {
-        const antes = campo.value.trimEnd();
-        campo.value = antes ? `${antes} ${t}` : t.charAt(0).toUpperCase() + t.slice(1);
-        alEscribir();
-      },
-      alCambiar: (activo) => {
-        boton.setAttribute('aria-pressed', String(activo));
-        boton.setAttribute('aria-label', activo ? 'Detener el dictado' : 'Dictar con el navegador');
-      },
-      alError: (t) => avisar(t, null, 7000),
-    });
-    boton.addEventListener('click', intentar(async () => {
-      dictado.alternar();
-    }));
-    addEventListener('hashchange', () => dictado.detener());
-    document.addEventListener('visibilitychange', () => { if (document.hidden) dictado.detener(); });
-  }
+  if (hayVoz) prepararDictado();
+}
+
+/** El dictado: lo que se va oyendo se ve abajo del campo, y cada frase entra donde está el cursor. */
+function prepararDictado() {
+  const boton = $('microfono');
+  const estado = h('strong', { role: 'status' });
+  const oyendo = h('p');
+  $('dictando').replaceChildren(h('span', { class: 'luz' }), h('div', {}, estado, oyendo),
+    h('button', { type: 'button', class: 'boton', onpointerdown: (e) => e.preventDefault(), onclick: () => dictado.detener() }, 'Detener'));
+  dictado = dictadoDelNavegador({
+    alTexto: (t) => { ponerTexto(ponerDictado(campo.value, campo.selectionEnd, t)); alEscribir(); },
+    alParcial: (t) => { oyendo.textContent = t; oyendo.scrollTop = oyendo.scrollHeight; },
+    alEstado: (e) => {
+      const activo = e !== 'apagado';
+      boton.setAttribute('aria-pressed', String(activo));
+      boton.setAttribute('aria-label', activo ? 'Detener el dictado' : 'Dictar con el navegador');
+      $('dictando').hidden = !activo;
+      $('dictando').classList.toggle('abriendo', e === 'abriendo');
+      const dicho = { abriendo: 'Un segundo', escuchando: 'Escuchando' }[e] ?? '';
+      if (estado.textContent !== dicho) estado.textContent = dicho;
+    },
+    alAviso: (t) => avisar(t, null, 9000),
+  });
+  boton.addEventListener('pointerdown', (e) => e.preventDefault()); // el cursor y el teclado se quedan como estaban
+  boton.addEventListener('click', intentar(async () => {
+    if (dictado.encendido()) { await dictado.detener(); return; }
+    await terminarGrabacion(); // un solo micrófono a la vez
+    dictado.empezar();
+  }));
+  // Fuera de Escribir o de la app no se escucha a nadie. Lo que iba a medias queda en el campo.
+  addEventListener('hashchange', () => dictado.cortar());
+  let cortado = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cortado = dictado.cortar();
+    else if (cortado) { cortado = false; avisar('El dictado se detuvo al salir de la app. Lo que dijiste está en tu nota.'); }
+  });
 }
 export const enfocar = () => campo.focus({ preventScroll: true });

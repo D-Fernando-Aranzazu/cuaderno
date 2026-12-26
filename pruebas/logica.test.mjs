@@ -6,6 +6,7 @@ import { cambiosListo, cambiosVuelta, conEtiquetas, crearNota, enBreve, esReflex
 import { filtrar } from '../js/busqueda.js';
 import { candidatas, notaVieja, reencuentro, resumenSemana, sinCopia, ultimaCon, vuelvenHoy } from '../js/resumen.js';
 import { apariciones } from '../js/resaltar.js';
+import { AVISOS, crearDictado, ponerDictado, sabeSeguir } from '../js/dictado.js';
 import { etiquetaDe, hablaDe, parecidas, raiz, temas } from '../js/temas.js';
 import { alternarTarea, desmarcar, ponerTarea, seguirLista, tienePendientes } from '../js/tareas.js';
 import { claveDia, cuandoVuelve, enUnMes, haceCuanto, haceUnMes, inicioSemana, nombreDia, opcionesVuelta } from '../js/fechas.js';
@@ -272,4 +273,137 @@ test('parecidas: por palabras poco comunes, y dice cuáles', () => {
   assert.deepEqual(parecidas(ns, ns[3]).map((x) => x.nota.texto), ['El deseo #spinoza']);
   assert.deepEqual(parecidas(ns, ns[2]), [], 'una palabra que está en todas no une');
   assert.deepEqual(parecidas(ns, ns[0], { evitar: new Set([ns[1].id]) }), []);
+});
+
+test('lo dictado entra con sus espacios y mayúsculas, sin tocar lo que ya estaba', () => {
+  const p = (texto, dicho, cursor = texto.length) => ponerDictado(texto, cursor, dicho).texto;
+  assert.equal(p('', 'hola'), 'Hola');
+  assert.equal(p('Hola', 'qué tal'), 'Hola qué tal');
+  assert.equal(p('Hola. ', 'qué tal'), 'Hola. Qué tal');
+  assert.equal(p('Lista:\n', 'pan'), 'Lista:\nPan');
+  assert.equal(p('Ir al taller', 'mañana', 2), 'Ir mañana al taller');
+  assert.equal(p('Ir al taller', 'mañana', 3), 'Ir mañana al taller');
+  assert.equal(p('Voy , luego', 'a casa', 4), 'Voy a casa, luego');
+  assert.equal(p('', '¿vienes?'), '¿Vienes?');
+  assert.equal(p('Uno', 'dos punto y aparte tres nuevo párrafo cuatro punto y seguido cinco'), 'Uno dos.\nTres\nCuatro. Cinco');
+  assert.equal(p('Uno', 'punto y aparte'), 'Uno.\n');
+  assert.equal(p('Uno', 'un punto importante'), 'Uno un punto importante', 'la palabra punto sola no es una orden');
+  const { texto, cursor } = ponerDictado('Ir al taller', 2, 'mañana');
+  assert.equal(texto.slice(0, cursor), 'Ir mañana');
+});
+test('qué Chrome sabe seguir escuchando', () => {
+  const a = (v, so) => `Mozilla/5.0 (${so}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${v}.0.0.0 Mobile Safari/537.36`;
+  assert.deepEqual([156, 157, 160].map((v) => sabeSeguir(a(v, 'Linux; Android 10; K'))), [false, true, true]);
+  assert.equal(sabeSeguir(a(120, 'Windows NT 10.0; Win64; x64')), true);
+  assert.equal(sabeSeguir('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0'), false);
+});
+
+/** Un reconocedor de mentira y un reloj que se adelanta a mano. */
+function montarDictado(t, extra = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const m = { sesiones: [], dicho: [], estados: [], avisos: [], abre: true };
+  class Motor {
+    constructor() { m.sesiones.push(this); this.vivo = true; }
+    start() { if (m.abre) this.onaudiostart(); }
+    oir(...resultados) { this.onresult({ results: resultados.map(([t2, isFinal]) => Object.assign([{ transcript: t2 }], { isFinal })) }); }
+    fin(error) { if (!this.vivo) return; this.vivo = false; if (error) this.onerror({ error }); this.onend(); }
+    stop() { m.detenidas = (m.detenidas ?? 0) + 1; if (!m.noResponde) this.fin(); }
+    abort() { this.fin('aborted'); }
+  }
+  m.d = crearDictado({ Motor, continuo: true, alTexto: (x) => m.dicho.push(x), alEstado: (e) => m.estados.push(e), alAviso: (a) => m.avisos.push(a), ...extra });
+  m.ultima = () => m.sesiones.at(-1);
+  const respirar = async () => { for (let i = 0; i < 12; i++) await null; };
+  m.pasar = async (ms) => { await respirar(); t.mock.timers.tick(ms); await respirar(); };
+  return m;
+}
+test('dictado: una hora de frases y silencios con un solo toque', async (t) => {
+  const m = montarDictado(t);
+  m.d.empezar();
+  for (let i = 0; i < 240; i++) { // cada 15 segundos el navegador corta por silencio
+    if (i % 4 === 0) m.ultima().oir([`frase ${i}`, true]);
+    await m.pasar(14000);
+    m.ultima().fin(i % 2 ? 'no-speech' : undefined);
+    await m.pasar(1000);
+    assert.equal(m.d.encendido(), true, `sigue a los ${i * 15} segundos`);
+  }
+  assert.deepEqual(m.dicho, Array.from({ length: 60 }, (_, i) => `frase ${i * 4}`));
+  assert.deepEqual(m.avisos, []);
+});
+test('dictado: tres minutos en silencio lo apagan y lo dicen', async (t) => {
+  const m = montarDictado(t);
+  m.d.empezar();
+  m.ultima().oir(['algo', true]);
+  for (let i = 0; i < 11; i++) { await m.pasar(15000); m.ultima().fin('no-speech'); await m.pasar(1000); }
+  assert.equal(m.d.encendido(), true);
+  await m.pasar(20000);
+  assert.equal(m.d.encendido(), false);
+  assert.deepEqual(m.avisos, [AVISOS.silencio]);
+  assert.equal(m.sesiones.filter((s) => s.vivo).length, 0);
+});
+test('dictado: cada frase una vez, aunque el navegador reenvíe la lista completa', (t) => {
+  const m = montarDictado(t);
+  m.d.empezar();
+  const s = m.ultima();
+  s.oir(['ho', false]); s.oir(['hola', true]); s.oir(['hola', true], ['qué', false]); s.oir(['hola', true], ['qué tal', false]);
+  s.oir(['hola', true], ['qué tal', true]);
+  assert.deepEqual(m.dicho, ['hola', 'qué tal']);
+  s.oir(['hola', true], ['qué tal', true], ['a medias', false]);
+  s.fin('network');
+  assert.deepEqual(m.dicho, ['hola', 'qué tal', 'a medias'], 'lo que iba a medias al cortarse');
+  s.oir(['hola', true], ['qué tal', true], ['a medias sí', true]);
+  assert.equal(m.dicho.length, 3, 'lo que llega de una sesión cerrada no se repite');
+});
+test('dictado: el «sin permiso» de un reconocedor ocupado no se confunde con un permiso negado', async (t) => {
+  const m = montarDictado(t, { permiso: async () => 'granted' });
+  m.abre = false;
+  m.d.empezar();
+  m.ultima().fin('not-allowed');
+  await m.pasar(300);
+  assert.equal(m.sesiones.length, 2, 'el permiso está dado: se repite');
+  m.abre = true;
+  m.ultima().onaudiostart();
+  m.ultima().fin('not-allowed');
+  await m.pasar(1000);
+  assert.equal(m.sesiones.length, 3);
+  const n = montarDictado({ mock: { timers: { enable() {} } } }, { permiso: async () => 'denied' });
+  n.abre = false;
+  n.d.empezar();
+  n.ultima().fin('not-allowed');
+  for (let i = 0; i < 6; i++) await null;
+  assert.deepEqual([n.d.encendido(), n.avisos, n.sesiones.length], [false, [AVISOS.permiso], 1]);
+});
+test('dictado: si el micrófono no abre nunca, no se queda esperando', async (t) => {
+  const m = montarDictado(t, { permiso: async () => 'granted' });
+  m.abre = false;
+  m.d.empezar();
+  for (let i = 0; i < 60; i++) await m.pasar(500);
+  assert.deepEqual([m.d.encendido(), m.avisos], [false, [AVISOS.microfono]], 'en medio minuto ya se sabe');
+  assert.equal(m.sesiones.filter((s) => s.vivo).length, 0);
+});
+test('dictado: mientras Chrome pregunta por el permiso se espera sin cancelar', async (t) => {
+  let permiso = 'prompt';
+  const m = montarDictado(t, { permiso: async () => permiso });
+  m.abre = false;
+  m.d.empezar();
+  for (let i = 0; i < 6; i++) await m.pasar(8000);
+  assert.deepEqual([m.sesiones.length, m.ultima().vivo], [1, true]);
+  permiso = 'granted';
+  m.ultima().onaudiostart();
+  m.ultima().oir(['ya', true]);
+  assert.deepEqual([m.dicho, m.estados.at(-1)], [['ya'], 'escuchando']);
+});
+test('dictado: detener espera la última frase, y si no llega usa lo que se oyó', async (t) => {
+  const m = montarDictado(t);
+  m.d.empezar();
+  m.noResponde = true;
+  m.ultima().oir(['la última idea', false]);
+  let listo = false;
+  m.d.detener().then(() => { listo = true; });
+  await m.pasar(1000);
+  assert.equal(listo, false);
+  await m.pasar(1600);
+  assert.deepEqual([listo, m.dicho, m.estados.at(-1)], [true, ['la última idea'], 'apagado']);
+  await m.d.detener(); // detener lo que ya está detenido no espera nada
+  m.d.empezar();
+  assert.equal(m.d.encendido(), true, 'y se puede volver a empezar');
 });

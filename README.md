@@ -13,6 +13,7 @@ Un cuaderno de ideas para una sola persona. Abre con el cursor listo, guarda con
 - **Temas.** Muestra las palabras que vuelven en tus reflexiones y todavía no son etiqueta. Cada una abre juntas las que hablan de eso, de la más vieja a la más nueva, y con un toque quedan todas con su etiqueta. Son cuentas sobre tus palabras, sin IA.
 - **Fotos.** Con el botón de imagen, pegando una copiada, arrastrándola en el computador o con «Compartir» desde la galería u otra app. Se reducen para ocupar poco y pierden los datos ocultos, como la ubicación.
 - **Notas de voz.** Se graban en el dispositivo, sin internet, y se escuchan a 1×, 1,5× o 2×. Guardar mientras grabas incluye el audio. Mantén presionado el icono de la app para empezar grabando.
+- **Dictar.** Se activa en Más. Con un toque sigue escuchando, también en las pausas, hasta que lo detengas; muestra lo que va oyendo y lo pone donde está el cursor. «Punto y aparte», «punto y seguido» y «nuevo párrafo» marcan el texto. Se apaga al salir de Escribir o de la app, y tras tres minutos en silencio.
 - **Pendientes.** El botón Lista crea casillas (`- [ ]`, las mismas de Obsidian) que se marcan con un toque.
 - **Etiquetas dentro del texto.** `#spinoza #mesa`. Se sugieren mientras escribes. `#Reflexión` y `#reflexion` cuentan como la misma.
 - **Lo último en esa etiqueta.** Al escribir `#gym` aparece tu nota anterior de `#gym`; con `#spinoza`, tu última idea.
@@ -87,7 +88,7 @@ En el JSON, `continua` es el identificador de la nota de la que nace otra, y `co
 
 - La página tiene prohibido conectarse con otros sitios (`Content-Security-Policy` en `index.html`).
 - Las notas no van cifradas: las protege el bloqueo del dispositivo.
-- Las notas de voz no salen del dispositivo. Convertir voz en texto con el navegador es otra cosa: viene apagado, se activa en Más y en Chrome envía el audio a los servidores de Google. El dictado del teclado es aparte y depende de tu teclado.
+- Las notas de voz no salen del dispositivo. Convertir voz en texto con el navegador es otra cosa: viene apagado, se activa en Más y, mientras escucha, Chrome envía el audio a los servidores de Google. El dictado del teclado es aparte y depende de tu teclado.
 
 ## Para modificarlo
 
@@ -100,6 +101,7 @@ HTML, CSS y JavaScript sin dependencias ni compilación.
 | `js/etiquetas.js`, `js/busqueda.js` | Etiquetas y búsqueda |
 | `js/exportar.js`, `js/zip.js` | JSON, Markdown y ZIP |
 | `js/adjuntos.js`, `js/grabadora.js` | Fotos y notas de voz |
+| `js/dictado.js`, `js/voz.js` | Dictado: la lógica, y su unión con el navegador |
 | `js/tareas.js` | Pendientes |
 | `js/iconos.js`, `js/resaltar.js` | Iconos y resaltado de la búsqueda |
 | `js/temas.js` | Temas de las reflexiones y notas parecidas |

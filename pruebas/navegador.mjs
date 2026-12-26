@@ -7,7 +7,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const PARTES = [
-  ['guardar'], ['uso'], ['archivos'], ['entorno'], ['seleccion'], ['grupos'], ['ventanas'], ['lazos'],
+  ['guardar'], ['uso'], ['archivos'], ['entorno'], ['seleccion'], ['grupos'], ['ventanas'], ['lazos'], ['dictado', { MODO: 'continuo' }], ['dictado', { MODO: 'frase' }],
   ['actualizar', { DESDE: '2.3.0' }], ['actualizar', { DESDE: '1.0' }],
 ];
 // Miden tiempos: van al final y de a una, para que las demás no las frenen.
