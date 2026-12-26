@@ -2,7 +2,9 @@
 import * as almacen from './almacen.js';
 import { nombreAdjunto } from './exportar.js';
 import { icono } from './iconos.js';
-import { h, avisar, descargar, intentar } from './ui.js';
+import { avisar, intentar } from './avisos.js';
+import { h } from './h.js';
+import { descargar } from './ui.js';
 
 const LADO_MAXIMO = 2400; // se lee bien una captura de pantalla o una hoja
 const LADO_MINI = 480;

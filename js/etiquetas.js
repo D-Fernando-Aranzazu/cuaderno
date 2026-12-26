@@ -7,10 +7,17 @@ const ENLACE = /https?:\/\/\S+/gi;
 /** Quita tildes y mayúsculas. Sirve para buscar: «reflexion» encuentra «Reflexión». */
 export const plano = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
+const claves = new Map(); // las etiquetas son pocas y se comparan miles de veces
 /** Identidad de una etiqueta: #Reflexión y #reflexion son la misma; #año y #ano, no. */
 export function clave(etiqueta) {
-  return etiqueta.normalize('NFC').toLowerCase()
-    .replace(/ñ/g, '\u0001').normalize('NFD').replace(/\p{M}/gu, '').replace(/\u0001/g, 'ñ');
+  let k = claves.get(etiqueta);
+  if (k === undefined) {
+    k = etiqueta.normalize('NFC').toLowerCase()
+      .replace(/ñ/g, '\u0001').normalize('NFD').replace(/\p{M}/gu, '').replace(/\u0001/g, 'ñ');
+    if (claves.size > 5000) claves.clear();
+    claves.set(etiqueta, k);
+  }
+  return k;
 }
 
 /** Devuelve las etiquetas de un texto, sin repetir y en orden de aparición. */
@@ -24,6 +31,44 @@ export function extraer(texto) {
     if (/\p{L}/u.test(e) && !vistas.has(clave(e))) vistas.set(clave(e), e);
   }
   return [...vistas.values()];
+}
+
+/**
+ * Quita una etiqueta del texto. Si está en una fila de etiquetas, al comienzo o al final de la
+ * línea, desaparece; si es una palabra de la frase («mi #reflexion de hoy»), solo pierde la
+ * almohadilla. De «#reflexion/etica» queda «#etica». Una nota que solo decía la etiqueta conserva
+ * la palabra, porque vacía se perdería, salvo que tenga fotos o audios (`puedeVaciar`).
+ */
+export function sinEtiqueta(texto, etiqueta, puedeVaciar = false) {
+  const k = clave(etiqueta);
+  const tapado = texto.replace(ENLACE, (u) => '\u0001'.repeat(u.length));
+  const soloEtiquetas = (t) => !t.replace(ETIQUETA, '').replace(/[\s,.;]+/g, '');
+  let salida = '';
+  let pos = 0;
+  for (const m of tapado.matchAll(ETIQUETA)) {
+    const cruda = m[1].replace(/[-/]+$/, '');
+    const propia = clave(cruda);
+    if (propia !== k && !propia.startsWith(`${k}/`)) continue;
+    const fin = m.index + 1 + cruda.length;
+    const inicioLinea = tapado.lastIndexOf('\n', m.index - 1) + 1;
+    const finLinea = tapado.indexOf('\n', fin) < 0 ? tapado.length : tapado.indexOf('\n', fin);
+    const antes = tapado.slice(inicioLinea, m.index);
+    const enFila = (soloEtiquetas(antes) || soloEtiquetas(tapado.slice(fin, finLinea))) && !/^\s*[-*] \[[ xX]\] $/.test(antes);
+    const resto = propia === k ? '' : `#${cruda.slice(etiqueta.length + 1)}`;
+    let desde = m.index;
+    let hasta = fin;
+    if (enFila && !resto) {
+      if (!antes.trim() && !tapado.slice(fin, finLinea).trim()) { // la línea entera era la etiqueta
+        desde = Math.max(0, inicioLinea - 1);
+        hasta = inicioLinea ? finLinea : Math.min(finLinea + 1, texto.length);
+      } else if (/[ \t]/.test(texto[desde - 1] ?? '')) desde -= 1; else if (/[ \t]/.test(texto[hasta] ?? '')) hasta += 1;
+    }
+    salida += texto.slice(pos, desde) + (resto || (enFila ? '' : cruda));
+    pos = hasta;
+  }
+  const limpio = pos ? (salida + texto.slice(pos)).trimEnd() : texto;
+  if (!pos || limpio.trim()) return limpio;
+  return puedeVaciar ? '' : texto.replace(/#/g, '');
 }
 
 /** ¿La nota tiene esta etiqueta? «#libro» también encuentra «#libro/etica». */

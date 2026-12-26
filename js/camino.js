@@ -1,6 +1,6 @@
 // El camino de la semana: siete días, y cada nota es una huella. Un día sin notas
 // es solo sendero: aquí no hay rachas que se rompan.
-import { h } from './ui.js';
+import { h } from './h.js';
 import { claveDia, desdeClave, nombreDia } from './fechas.js';
 
 const SVG = 'http://www.w3.org/2000/svg';

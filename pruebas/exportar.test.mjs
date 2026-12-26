@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
-import { aDiario, aJSON, aMarkdown, leerJSON, nombreArchivo, porFusionar } from '../js/exportar.js';
+import { aDiario, aJSON, aMarkdown, leerJSON, masNuevasAqui, nombreArchivo, porFusionar } from '../js/exportar.js';
 import { abrirZip, crearZip, leerZip } from '../js/zip.js';
 import { crearNota } from '../js/notas.js';
 
@@ -30,6 +30,18 @@ test('fusionar: gana la edición más reciente', () => {
   const nueva = { ...a, texto: 'b', modificada: t + 1 };
   assert.deepEqual(porFusionar([a], [nueva, nota('c', { id: '2' })]).map((n) => n.id), ['1', '2']);
   assert.deepEqual(porFusionar([nueva], [a]), []);
+});
+test('una simple nota conserva en la copia el estado que tenía, aunque no se muestre', () => {
+  const n = nota('Talla 41', { estado: 'retomar' });
+  assert.deepEqual(leerJSON(aJSON([n])).notas, [n]);
+  assert.doesNotMatch(aMarkdown([n])[0].contenido, /Estado/);
+  assert.match(aMarkdown([nota('Idea #reflexion', { estado: 'retomar' })])[0].contenido, /\*\*Estado:\*\* Para retomar/);
+});
+test('al unir copias se sabe cuáles se quedaron como estaban por ser más nuevas aquí', () => {
+  const aqui = [nota('igual', { id: '1', modificada: t + 9 }), nota('editada aquí', { id: '2', modificada: t + 9 }), nota('vieja', { id: '3' })];
+  const llega = [nota('igual', { id: '1' }), nota('otra', { id: '2' }), nota('corregida #reflexion', { id: '3', modificada: t + 1 })];
+  assert.deepEqual(porFusionar(aqui, llega).map((n) => n.id), ['3']);
+  assert.deepEqual(masNuevasAqui(aqui, llega).map((n) => n.id), ['2']);
 });
 test('Markdown: un archivo por etiqueta, con enlaces entre ideas', () => {
   const a = nota('origen #spinoza', { id: 'aaa' });

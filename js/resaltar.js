@@ -6,29 +6,37 @@ const NOMBRE = 'busqueda';
 
 /** Dónde aparece cada palabra, sin importar tildes: [[inicio, fin], …] en el texto original. */
 export function apariciones(texto, palabras) {
-  let liso = '';
-  const origen = []; // por cada letra sin tilde, su posición en el texto real
-  for (let i = 0; i < texto.length;) {
-    const letra = String.fromCodePoint(texto.codePointAt(i));
-    const p = plano(letra);
-    for (let k = 0; k < p.length; k++) origen.push(i);
-    liso += p;
-    i += letra.length;
+  let liso = plano(texto);
+  let origen = null; // por cada letra sin tilde, su posición en el texto real
+  // Casi siempre quitar las tildes no mueve las letras; si las mueve, se busca letra por letra.
+  if (liso.length !== texto.length || texto.normalize('NFC') !== texto) {
+    liso = '';
+    origen = [];
+    for (let i = 0; i < texto.length;) {
+      const letra = String.fromCodePoint(texto.codePointAt(i));
+      const p = plano(letra);
+      for (let k = 0; k < p.length; k++) origen.push(i);
+      liso += p;
+      i += letra.length;
+    }
+    origen.push(texto.length);
   }
-  origen.push(texto.length);
   const salida = [];
   for (const p of palabras) {
     if (!p) continue;
-    for (let i = liso.indexOf(p); i >= 0; i = liso.indexOf(p, i + p.length)) salida.push([origen[i], origen[i + p.length]]);
+    for (let i = liso.indexOf(p); i >= 0; i = liso.indexOf(p, i + p.length)) salida.push(origen ? [origen[i], origen[i + p.length]] : [i, i + p.length]);
   }
   return salida;
 }
 
 export function quitarResaltado() { globalThis.CSS?.highlights?.delete(NOMBRE); }
 
-export function resaltar(raiz, consulta) {
+export const palabrasBuscadas = (consulta) => consulta.trim().split(/\s+/).filter((p) => p && !p.startsWith('#')).map(plano);
+
+export function resaltar(raiz, palabras) {
   quitarResaltado();
-  const palabras = consulta.trim().split(/\s+/).filter((p) => p && !p.startsWith('#')).map(plano);
+  const cuerpos = raiz.querySelectorAll('.cuerpo[data-larga]');
+  cuerpos.forEach((c) => c.classList.add('larga')); // las que se abrieron en la búsqueda anterior
   if (!palabras.length || !globalThis.CSS?.highlights) return;
   const rangos = [];
   for (const cuerpo of raiz.querySelectorAll('.cuerpo')) {

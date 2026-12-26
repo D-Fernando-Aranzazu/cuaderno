@@ -1,5 +1,5 @@
-// Forma de una nota y sus estados. Es el único sitio donde se crea una.
-import { extraer } from './etiquetas.js';
+// Forma de una nota, sus dos grupos y sus estados. Es el único sitio donde se crea una.
+import { extraer, sinEtiqueta, tiene } from './etiquetas.js';
 import { sinCasillas } from './tareas.js';
 
 export const ESTADOS = {
@@ -8,6 +8,16 @@ export const ESTADOS = {
   resuelta: 'Resuelta',
 };
 export const ORDEN_ESTADOS = Object.keys(ESTADOS);
+
+// Dos grupos. Una reflexión lleva la etiqueta #reflexion y tiene estado: es algo que se
+// retoma. Todo lo demás es una simple nota o un dato: se guarda, se busca y ya. Si una simple
+// nota tenía un estado de antes, se conserva en los datos, pero no se muestra ni cuenta.
+export const REFLEXION = 'reflexion';
+export const GRUPOS = { reflexion: 'Reflexiones', nota: 'Notas y datos' };
+export const esReflexion = (n) => tiene(n, REFLEXION);
+export const grupoDe = (n) => (esReflexion(n) ? 'reflexion' : 'nota');
+/** Texto de la nota al pasarla de un grupo al otro. */
+export const textoEnGrupo = (texto, grupo, puedeVaciar) => (grupo === 'reflexion' ? conEtiquetas(texto, [REFLEXION]) : sinEtiqueta(texto, REFLEXION, puedeVaciar));
 
 export function crearNota(texto, extra = {}) {
   const ahora = Date.now();
@@ -38,8 +48,21 @@ export function conEtiquetas(texto, nuevas) {
 /** Completa las notas guardadas por versiones anteriores, que no tenían estos campos. */
 export const alDia = (n) => ({ ...n, adjuntos: n.adjuntos ?? [], fijada: n.fijada ?? false, vuelve: n.vuelve ?? null });
 
-/** ¿Tiene un día pendiente para volver? Resolverla o tirarla lo cancela. */
+/**
+ * ¿Tiene un día pendiente para volver? Resolverla o tirarla lo cancela. En las simples notas se
+ * mira también el estado que ya no se ve: así no reaparece lo que se dio por hecho en la 2.3.
+ */
 export const porVolver = (n) => Boolean(n.vuelve) && n.estado !== 'resuelta' && !n.borrada;
+
+/** Qué cambia en una nota al darle (o quitarle) un día. Esperar una reflexión es dejarla para retomar. */
+export function cambiosVuelta(n, dia) {
+  if (!dia) return { vuelve: null };
+  if (esReflexion(n)) return { vuelve: dia, estado: 'retomar' };
+  return n.estado === 'resuelta' ? { vuelve: dia, estado: 'abierta' } : { vuelve: dia };
+}
+
+/** Qué cambia al tocar «Listo» en lo que volvió hoy. Una simple nota no se resuelve: deja de volver. */
+export const cambiosListo = (n) => (esReflexion(n) ? { estado: 'resuelta' } : { vuelve: null });
 
 /** Cómo nombrar en una línea una nota que puede no tener texto. */
 export function enBreve(n) {

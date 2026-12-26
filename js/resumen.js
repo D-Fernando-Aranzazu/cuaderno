@@ -1,6 +1,6 @@
 // Resumen del domingo y notas viejas que reaparecen. Solo cuentas, sin IA.
 import { clave, contar } from './etiquetas.js';
-import { porVolver } from './notas.js';
+import { REFLEXION, esReflexion, porVolver } from './notas.js';
 import { claveDia, haceUnMes, inicioDia, inicioSemana, sumarDias } from './fechas.js';
 
 /** Todo lo que muestra la pantalla del domingo para la semana que contiene `ref`. */
@@ -18,7 +18,8 @@ export function resumenSemana(notas, ref) {
     inicio,
     fin,
     total: semana.length,
-    conteo,
+    // #reflexion dice qué es la nota, no de qué habla: no cuenta como lo que más se repite.
+    conteo: conteo.filter((c) => c.clave !== REFLEXION),
     porDia,
     // Una nota con dos etiquetas sale en los dos grupos.
     grupos: conteo.map((c) => ({
@@ -26,27 +27,31 @@ export function resumenSemana(notas, ref) {
     })),
     fotos: semana.flatMap((nota) => nota.adjuntos.filter((a) => a.tipo === 'imagen').map((foto) => ({ nota, foto }))),
     sinEtiqueta: semana.filter((n) => !n.etiquetas.length),
-    abiertas: semana.filter((n) => n.estado === 'abierta'),
-    abiertasAntes: notas.filter((n) => n.estado === 'abierta' && n.creada < inicio).length,
+    // Solo las reflexiones quedan abiertas: las simples notas no esperan nada.
+    reflexiones: semana.filter(esReflexion).length,
+    abiertas: semana.filter((n) => esReflexion(n) && n.estado === 'abierta'),
+    abiertasAntes: notas.filter((n) => esReflexion(n) && n.estado === 'abierta' && n.creada < inicio).length,
   };
 }
 
-// Releer una lista de mercado o un teléfono no dice nada: se prefieren ideas.
+// Entre las reflexiones, se prefieren las que se pueden releer solas y siguen sin resolver.
 const POCO_RELEIBLES = ['compras', 'dato', 'enlace', 'gym', 'borrador'];
 
-/** Notas de hace más de un mes; si las hay, solo las que valen una relectura. */
+/** Reflexiones de hace más de un mes; si las hay, solo las que valen una relectura. */
 export function candidatas(notas, ahora) {
   const limite = haceUnMes(ahora);
-  const viejas = notas.filter((n) => n.creada < limite);
+  const viejas = notas.filter((n) => esReflexion(n) && n.creada < limite);
   const buenas = viejas.filter((n) => {
     const sinEnlaces = n.texto.replace(/https?:\/\/\S+/g, '').trim();
     const foto = n.adjuntos.some((a) => a.tipo === 'imagen');
     return (sinEnlaces.length >= 60 || foto) && !n.etiquetas.some((e) => POCO_RELEIBLES.includes(clave(e)));
   });
+  const sinResolver = buenas.filter((n) => n.estado !== 'resuelta');
+  if (sinResolver.length) return sinResolver;
   return buenas.length ? buenas : viejas;
 }
 
-/** Una nota vieja al azar, distinta de la que ya se está viendo. */
+/** Una reflexión vieja al azar, distinta de la que ya se está viendo. */
 export function notaVieja(notas, ahora, { evitar = null, azar = Math.random } = {}) {
   const todas = candidatas(notas, ahora);
   const otras = todas.filter((n) => n.id !== evitar);

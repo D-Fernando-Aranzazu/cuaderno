@@ -1,5 +1,6 @@
 // Copia de salida en una carpeta elegida, por ejemplo una que Syncthing lleva al computador.
 // Solo escribe: nunca lee de ahí hacia el cuaderno ni borra nada de la carpeta.
+// Avisa solo de su propio estado; no hace redibujar las notas.
 // En Android el permiso puede perderse al reiniciar la app; entonces basta un toque.
 import * as almacen from './almacen.js';
 import { ajustes } from './almacen.js';
@@ -163,7 +164,8 @@ export async function iniciarCarpeta(avisarCambio) {
     if (!carpeta) return;
     clearTimeout(reloj);
     if (!permiso) { alEstado(); return; } // muestra el botón para ponerla al día
-    reloj = setTimeout(copiarAhora, 3000);
+    // Se espera a una pausa: copiar mil notas en medio de varios toques los haría lentos.
+    reloj = setTimeout(copiarAhora, 6000);
   });
   // Al salir de la app se copia de una vez, sin esperar.
   document.addEventListener('visibilitychange', () => { if (document.hidden && estado().pendiente) copiarAhora(); });

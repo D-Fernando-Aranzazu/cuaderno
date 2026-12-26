@@ -15,3 +15,11 @@ test('los iconos del manifest existen y las rutas son relativas', () => {
   assert.equal(m.start_url, './');
   assert.doesNotMatch(leer('index.html'), /(src|href)="\//);
 });
+test('la versión que se ve en la app es la de package.json', async () => {
+  const { VERSION } = await import('../js/version.js');
+  assert.equal(VERSION, JSON.parse(leer('package.json')).version);
+});
+test('los textos no llevan rayas largas', () => {
+  // En whatsapp.js sí aparecen: son las que escriben algunos celulares y hay que reconocerlas.
+  for (const f of ['index.html', 'README.md', ...calcular().nuevo.match(/js\/[\w/]+\.js/g).filter((x) => x !== 'js/whatsapp.js')]) assert.doesNotMatch(leer(f), /[\u2013\u2014]/, f);
+});

@@ -2,7 +2,11 @@
 import { preparar, tipoArchivo } from '../adjuntos.js';
 import * as almacen from '../almacen.js';
 import { hora, nombreDia } from '../fechas.js';
-import { selectorEstado, avisar, h, intentar } from '../ui.js';
+import { avisar, confirmar, esperando, intentar } from '../avisos.js';
+import { h } from '../h.js';
+import { REFLEXION, conEtiquetas, esReflexion } from '../notas.js';
+import { extraer } from '../etiquetas.js';
+import { selectorEstado } from '../ui.js';
 import { aNotas, leerChat } from '../whatsapp.js';
 import { abrirZip } from '../zip.js';
 
@@ -72,6 +76,14 @@ export function vistaImportar(raiz) {
       sistema.length && `${sistema.length} avisos de WhatsApp`, sueltas.length && `${sueltas.length} líneas sin fecha al comienzo`,
     ].filter(Boolean);
     const muestra = (m) => h('div', {}, h('small', { class: 'nota-suave' }, `${nombreDia(m.fecha)}, ${hora(m.fecha)}`), h('p', {}, m.texto || (tipoArchivo({ type: '', name: m.archivo }) === 'audio' ? 'Audio' : 'Foto')));
+    // El estado es solo de las que lleven #reflexion, en su texto o por la etiqueta para todas.
+    const cajaEstado = h('div', { class: 'campo-con-titulo' });
+    const revisarEstado = () => {
+      const cuantas = elegidos.filter((m) => esReflexion({ etiquetas: extraer(conEtiquetas(m.texto, etiqueta.trim().split(/[\s,]+/).filter(Boolean))) })).length;
+      cajaEstado.replaceChildren(...(cuantas ? [h('span', {}, cuantas === elegidos.length ? 'Todas son reflexiones. ¿En qué estado?' : `${cuantas} ${cuantas === 1 ? 'es reflexión' : 'son reflexiones'}. ¿En qué estado?`), selectorEstado(estado, (e) => { estado = e; })]
+        : [h('p', { class: 'nota-suave' }, `Entran como simples notas. Las que lleven #${REFLEXION} entran como reflexiones.`)]));
+    };
+    revisarEstado();
     const cuantosMedios = elegidos.filter((m) => m.archivo).length;
     previa.replaceChildren(
       h('h2', {}, `${elegidos.length} ${elegidos.length === 1 ? 'mensaje' : 'mensajes'} para importar`),
@@ -89,9 +101,9 @@ export function vistaImportar(raiz) {
           type: 'checkbox', checked: !excluidos.has(a),
           onchange: (e) => { if (e.target.checked) excluidos.delete(a); else excluidos.add(a); pintarPrevia(); },
         }), `${a} (${r.mensajes.filter((m) => m.autor === a).length})`))),
-      h('div', { class: 'campo-con-titulo' }, h('span', {}, 'Estado de las notas importadas'), selectorEstado(estado, (e) => { estado = e; })),
       h('label', { class: 'campo-con-titulo' }, h('span', {}, 'Etiqueta para todas (opcional)'),
-        h('input', { class: 'campo', value: etiqueta, placeholder: '#whatsapp', autocapitalize: 'none', oninput: (e) => { etiqueta = e.target.value; } })),
+        h('input', { class: 'campo', value: etiqueta, placeholder: `#${REFLEXION}, #whatsapp`, autocapitalize: 'none', oninput: (e) => { etiqueta = e.target.value; revisarEstado(); } })),
+      cajaEstado,
       fuera.length ? h('p', { class: 'nota-suave' }, `No se importan: ${fuera.join(', ')}.`) : '',
       h('div', { class: 'acciones' }, h('button', {
         type: 'button', class: 'boton principal', disabled: !elegidos.length,
@@ -108,7 +120,7 @@ export function vistaImportar(raiz) {
           let omitidas = 0;
           let lote = { notas: [], archivos: [] };
           const vaciar = async () => {
-            if (lote.notas.length) await almacen.guardar(lote.notas, lote.archivos);
+            if (lote.notas.length) await esperando(() => almacen.guardar(lote.notas, lote.archivos));
             lote = { notas: [], archivos: [] };
           };
           try {
@@ -136,7 +148,7 @@ export function vistaImportar(raiz) {
               }
             }
           } finally { await vaciar(); pantalla?.release().catch(() => {}); }
-          if (!abierta) { avisar(`Importación lista: ${nuevas.length} notas nuevas`, null, 9000); return; }
+          if (!abierta) { confirmar(`Importación lista: ${nuevas.length} notas nuevas`, null, { ms: 9000 }); return; }
           resultado(nuevas, pares.length - nuevas.length - completadas - omitidas, completadas, fallidos);
         }),
       }, `Importar ${elegidos.length}`)));
@@ -154,7 +166,7 @@ export function vistaImportar(raiz) {
         sinEtiqueta ? h('a', { class: 'boton', href: '#/ordenar' }, 'Ordenar') : '',
         nuevas.length ? h('button', { type: 'button', class: 'boton texto peligro', onclick: intentar(async () => {
           await almacen.eliminar(nuevas.map((n) => n.id));
-          avisar('Importación deshecha');
+          confirmar('Importación deshecha');
           vistaImportar(raiz);
         }) }, 'Deshacer importación') : ''));
     scrollTo(0, 0);

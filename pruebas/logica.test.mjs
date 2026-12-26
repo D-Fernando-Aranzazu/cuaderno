@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contar, enCurso, extraer, sugerir } from '../js/etiquetas.js';
-import { conEtiquetas, crearNota, enBreve, porVolver } from '../js/notas.js';
+import { contar, enCurso, extraer, sinEtiqueta, sugerir } from '../js/etiquetas.js';
+import { cambiosListo, cambiosVuelta, conEtiquetas, crearNota, enBreve, esReflexion, porVolver, textoEnGrupo } from '../js/notas.js';
 import { filtrar } from '../js/busqueda.js';
 import { candidatas, notaVieja, reencuentro, resumenSemana, sinCopia, ultimaCon, vuelvenHoy } from '../js/resumen.js';
 import { apariciones } from '../js/resaltar.js';
+import { etiquetaDe, hablaDe, raiz, temas } from '../js/temas.js';
 import { alternarTarea, desmarcar, ponerTarea, seguirLista, tienePendientes } from '../js/tareas.js';
 import { claveDia, cuandoVuelve, enUnMes, haceCuanto, haceUnMes, inicioSemana, nombreDia, opcionesVuelta } from '../js/fechas.js';
 
@@ -39,6 +40,10 @@ test('búsqueda: sin tildes, varias palabras, etiqueta a medias y estado', () =>
   assert.equal(filtrar(ns, { consulta: '#spi' }).length, 1);
   assert.equal(filtrar(ns, { consulta: '#' }).length, 2);
   assert.equal(filtrar(ns, { consulta: 'pan', estado: 'abierta' }).length, 0);
+  assert.equal(filtrar(ns, { estado: 'resuelta' }).length, 0, 'el estado guardado de una simple nota no cuenta');
+  const mezcla = [...ns, nota('Idea #reflexión', 3, { estado: 'resuelta' }), nota('Otra #reflexion/etica', 4)];
+  assert.deepEqual(['reflexion', 'nota'].map((grupo) => filtrar(mezcla, { grupo }).length), [2, 2]);
+  assert.equal(filtrar(mezcla, { estado: 'resuelta' }).length, 1);
 });
 test('semana de lunes a domingo, incluidas las 23:59 del domingo', () => {
   assert.equal(claveDia(inicioSemana(f(2026, 12, 27, 23))), '2026-12-21');
@@ -49,21 +54,26 @@ test('semana de lunes a domingo, incluidas las 23:59 del domingo', () => {
   assert.deepEqual(r.conteo.map((c) => [c.etiqueta, c.total]), [['gym', 2], ['mesa', 1]]);
   assert.equal(r.grupos[0].notas.length, 2);
   assert.equal(r.sinEtiqueta.length, 1);
-  assert.equal(r.abiertas.length, 2);
-  assert.equal(r.abiertasAntes, 1);
+  assert.equal(r.abiertas.length, 0, 'las simples notas no quedan abiertas');
+  assert.equal(r.abiertasAntes, 0);
   assert.deepEqual(r.porDia.map((d) => d.total), [1, 0, 1, 0, 0, 0, 1]);
 });
 test('nota vieja: solo de hace más de un mes y prefiere ideas', () => {
   const hoy = f(2026, 12, 27);
   assert.equal(notaVieja([nota('nueva', f(2026, 12, 1))], hoy), null);
-  const idea = nota(`Una idea larga ${'x'.repeat(60)}`, f(2026, 5, 1));
-  const ns = [idea, nota('pan #compras', f(2026, 5, 2))];
+  const larga = `Una idea larga ${'x'.repeat(60)}`;
+  const idea = nota(`${larga} #reflexion`, f(2026, 5, 1));
+  const ns = [idea, nota('corta #reflexion', f(2026, 5, 2)), nota(larga, f(2026, 5, 3))];
   assert.deepEqual(candidatas(ns, hoy), [idea]);
   assert.equal(notaVieja([ns[1]], hoy), ns[1]);
+  assert.equal(notaVieja([ns[2]], hoy), null, 'una simple nota nunca sale para retomar');
+  const hecha = nota(`${larga} #reflexion`, f(2026, 5, 4), { estado: 'resuelta' });
+  assert.deepEqual(candidatas([hecha, idea], hoy), [idea], 'primero las que siguen sin resolver');
+  assert.deepEqual(candidatas([hecha], hoy), [hecha]);
   assert.equal(notaVieja(ns, hoy, { evitar: idea.id }), idea);
 });
 test('el reencuentro prefiere el aniversario', () => {
-  const largo = 'y'.repeat(70);
+  const largo = `${'y'.repeat(70)} #reflexion`;
   const a = nota(largo, f(2025, 12, 27));
   assert.equal(reencuentro([nota(largo, f(2026, 3, 3)), a, nota(largo, f(2026, 4, 3))], f(2026, 12, 27)), a);
 });
@@ -136,4 +146,65 @@ test('recordar la copia solo cuando hace falta', () => {
   assert.equal(sinCopia(diez, f(2026, 12, 18), hoy), 0); // copia de hace 5 días
   assert.equal(sinCopia(diez, f(2026, 12, 10), hoy), 10);
   assert.equal(sinCopia(diez, f(2026, 12, 21), f(2027, 1, 23)), 0); // nada nuevo desde la copia
+});
+test('una reflexión es la que lleva #reflexion, con o sin tilde', () => {
+  assert.deepEqual(['#reflexion', 'x #Reflexión', '#reflexion/etica', '#reflexiones', 'reflexion', ''].map((t) => esReflexion(nota(t, 1))), [true, true, true, false, false, false]);
+});
+test('quitar una etiqueta: desaparece si es etiqueta, queda la palabra si es parte de la frase', () => {
+  const sin = (t) => sinEtiqueta(t, 'reflexion');
+  assert.equal(sin('El miedo pesa #reflexion'), 'El miedo pesa');
+  assert.equal(sin('El miedo pesa #gym #Reflexión #mesa'), 'El miedo pesa #gym #mesa');
+  assert.equal(sin('#reflexion El miedo'), 'El miedo');
+  assert.equal(sin('#reflexion\nEl miedo'), 'El miedo');
+  assert.equal(sin('El miedo\n#reflexion\npesa'), 'El miedo\npesa');
+  assert.equal(sin('Mi #reflexion de hoy es corta'), 'Mi reflexion de hoy es corta');
+  assert.equal(sin('Uno #reflexion\ndos #reflexion'), 'Uno\ndos');
+  assert.equal(sin('Idea #reflexion/etica'), 'Idea #etica');
+  assert.equal(sin('https://a.co/#reflexion y #reflexiones'), 'https://a.co/#reflexion y #reflexiones');
+  assert.equal(sin('#reflexion'), 'reflexion', 'nunca deja la nota vacía');
+  assert.equal(sinEtiqueta('#reflexion', 'reflexion', true), '', 'salvo que tenga una foto');
+  assert.equal(sin('sin nada  '), 'sin nada  ', 'si no está, el texto no se toca');
+});
+test('ir y volver de grupo deja el texto como estaba', () => {
+  for (const t of ['Hola', 'Hola #gym', 'uno\ndos', '- [ ] pan\n- [x] leche', 'https://a.co/x?y=#z']) {
+    const ida = textoEnGrupo(t, 'reflexion');
+    assert.ok(esReflexion(nota(ida, 1)), ida);
+    assert.equal(textoEnGrupo(ida, 'nota'), t);
+    assert.equal(textoEnGrupo(ida, 'reflexion'), ida, 'pedirlo dos veces no la repite');
+  }
+});
+test('Vuelve: la reflexión queda para retomar; la simple nota conserva su estado y Listo la suelta', () => {
+  assert.deepEqual(cambiosVuelta(nota('x #reflexion', 1), '2026-12-27'), { vuelve: '2026-12-27', estado: 'retomar' });
+  assert.deepEqual(cambiosVuelta(nota('x', 1, { estado: 'retomar' }), '2026-12-27'), { vuelve: '2026-12-27' });
+  const hecha = nota('x', 1, { estado: 'resuelta', vuelve: '2026-12-01' });
+  assert.equal(porVolver(hecha), false, 'lo que se dio por hecho en la 2.3 no reaparece');
+  assert.equal(porVolver({ ...hecha, ...cambiosVuelta(hecha, '2026-12-27') }), true, 'pero se puede volver a pedir');
+  assert.deepEqual([cambiosListo(nota('x', 1)), cambiosListo(nota('x #reflexion', 1))], [{ vuelve: null }, { estado: 'resuelta' }]);
+});
+test('temas: junta singular y plural, y no mezcla palabras distintas', () => {
+  for (const [a, b] of [['miedo', 'miedos'], ['razón', 'razones'], ['voz', 'voces'], ['padre', 'padres'], ['ciudad', 'ciudades'], ['clase', 'clases'], ['decisión', 'decisiones'], ['noche', 'noches'], ['ley', 'leyes'], ['viaje', 'viajes']]) assert.equal(raiz(a), raiz(b), a);
+  for (const [a, b] of [['casa', 'caso'], ['puerto', 'puerta'], ['modo', 'moda'], ['mar', 'marea']]) assert.notEqual(raiz(a), raiz(b), a);
+});
+test('temas: palabras propias de las reflexiones, sin las comunes ni las de los datos', () => {
+  const r = (t, i) => nota(`${t} #reflexion`, i);
+  const ns = [r('Tengo miedo de decidir', 1), r('Los miedos cambian', 2), r('Decidir con miedo es decidir a medias', 3), r('Mi abuela hablaba poco', 4), r('Me gusta el café', 5), r('El café de la abuela', 6),
+    r('Nadar solo', 7), r('Otra cosa distinta', 8), r('Lluvia', 9), ...Array.from({ length: 40 }, (_, i) => nota(`Comprar café ${i}`, 100 + i)), nota('El miedo cuesta', 200)];
+  const hallados = temas(ns, { minimo: 2 });
+  const nombres = hallados.map((t) => t.nombre);
+  assert.equal(nombres[0], 'miedo');
+  assert.ok(nombres.includes('abuela'));
+  assert.ok(!nombres.includes('café'), 'es más propia de las compras');
+  assert.ok(!nombres.some((n) => ['tengo', 'cosa', 'solo', 'poco', 'reflexion'].includes(n)));
+  assert.equal(hallados[0].notas.length, 3, 'la simple nota no cuenta');
+  assert.deepEqual(hallados[0].junto, ['decidir'], 'dos palabras que van juntas son un tema');
+  assert.equal(hablaDe(ns[1], raiz('miedo')), true);
+  assert.deepEqual(temas(ns, { minimo: 2, descartados: new Set([raiz('miedo')]) }).some((t) => t.nombre === 'miedo'), false);
+});
+test('temas: al poner la etiqueta el tema queda ordenado, y se usa la que ya existía', () => {
+  const ns = [nota('El miedo #reflexion #miedos', 1), nota('Con miedo #reflexion', 2), nota('Sin miedo #reflexion', 3), nota('Otra #reflexion', 4), nota('Y otra más #reflexion', 5), nota('Una distinta #reflexion', 6), nota('Algo aparte #reflexion', 7), nota('Lo último #reflexion', 8), nota('Punto #reflexion', 9)];
+  const [t] = temas(ns);
+  assert.equal(t.sinEtiqueta, 2);
+  assert.equal(etiquetaDe(ns, t.clave), 'miedos');
+  const puestas = ns.map((n) => (hablaDe(n, t.clave) ? nota(conEtiquetas(n.texto, ['miedos']), n.creada) : n));
+  assert.equal(temas(puestas)[0].sinEtiqueta, 0);
 });

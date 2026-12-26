@@ -4,8 +4,11 @@ import { verAdjuntos } from '../adjuntos.js';
 import * as almacen from '../almacen.js';
 import { clave } from '../etiquetas.js';
 import { hora, nombreDia } from '../fechas.js';
-import { conEtiquetas } from '../notas.js';
-import { avisar, h, intentar, moverAPapelera, selectorEstado, textoVivo } from '../ui.js';
+import { REFLEXION, conEtiquetas } from '../notas.js';
+import { tirar } from '../acciones.js';
+import { avisar, confirmar, guardando } from '../avisos.js';
+import { h } from '../h.js';
+import { selectorEstado, selectorGrupo, textoVivo } from '../ui.js';
 
 const saltadas = new Set(); // solo dura mientras la app está abierta
 
@@ -28,13 +31,18 @@ export function vistaOrdenar(raiz) {
     }
     const elegidas = new Set();
     let { estado } = n;
-    const siguiente = h('button', { type: 'button', class: 'boton principal', onclick: intentar(async () => {
-      const nuevas = [...elegidas, ...nueva.value.trim().split(/[\s,]+/).filter(Boolean)];
-      const texto = conEtiquetas(n.texto, nuevas);
-      if (texto === n.texto) { avisar('Elige una etiqueta, o salta esta nota'); return; }
+    let grupo = 'nota';
+    const estados = selectorEstado(estado, (e) => { estado = e; });
+    estados.hidden = true;
+    const siguiente = h('button', { type: 'button', class: 'boton principal', onclick: guardando(async () => {
+      const nuevas = [...(grupo === 'reflexion' ? [REFLEXION] : []), ...elegidas, ...nueva.value.trim().split(/[\s,]+/).filter(Boolean)];
+      if (conEtiquetas(n.texto, nuevas) === n.texto) { avisar('Elige una etiqueta, márcala como reflexión o sáltala'); return; }
       ocupado = true;
-      try { await almacen.cambiar(n.id, { texto, estado }); } finally { ocupado = false; }
-      avisar('Ordenada', { texto: 'Deshacer', accion: intentar(() => almacen.cambiar(n.id, { texto: n.texto, estado: n.estado })) });
+      let hechos;
+      try {
+        hechos = await almacen.cambiarVarias([n.id], (x) => ({ texto: conEtiquetas(x.texto, nuevas), ...(grupo === 'reflexion' ? { estado } : {}) }));
+      } finally { ocupado = false; }
+      confirmar('Guardada y ordenada', () => almacen.deshacer(hechos));
       pintar();
       scrollTo(0, 0);
     }) }, 'Guardar y seguir');
@@ -47,7 +55,7 @@ export function vistaOrdenar(raiz) {
       h('article', { class: 'reencuentro' }, h('p', { class: 'nota-suave' }, `${nombreDia(n.creada)}, ${hora(n.creada)}`),
         n.texto && h('div', { class: 'cuerpo' }, textoVivo(n.texto)), verAdjuntos(n.adjuntos)),
       h('div', { class: 'fila-etiquetas envuelta', role: 'group', 'aria-label': 'Etiquetas' },
-        almacen.etiquetasConocidas().slice(0, 16).map((e) => h('button', {
+        almacen.etiquetasConocidas().filter((e) => e.clave !== REFLEXION).slice(0, 16).map((e) => h('button', {
           type: 'button', class: 'etiqueta', 'aria-pressed': 'false',
           onclick: (ev) => {
             const puesta = [...elegidas].some((x) => clave(x) === e.clave);
@@ -55,10 +63,10 @@ export function vistaOrdenar(raiz) {
             ev.currentTarget.setAttribute('aria-pressed', String(!puesta));
           },
         }, `#${e.etiqueta}`))),
-      nueva, selectorEstado(estado, (e) => { estado = e; }),
+      nueva, selectorGrupo(grupo, (g) => { grupo = g; estados.hidden = g !== 'reflexion'; }), estados,
       h('div', { class: 'acciones' }, siguiente,
         h('button', { type: 'button', class: 'boton', onclick: () => { saltadas.add(n.id); pintar(); } }, 'Saltar'),
-        h('button', { type: 'button', class: 'boton texto peligro', onclick: intentar(() => moverAPapelera(n.id)) }, 'Papelera')));
+        h('button', { type: 'button', class: 'boton texto peligro', onclick: () => tirar([n.id]) }, 'Papelera')));
   }
   pintar();
   return { pintar };

@@ -1,7 +1,7 @@
 // Exportación a JSON y Markdown, y restauración de copias.
 import { clave, contar, extraer } from './etiquetas.js';
 import { claveDia, desdeClave, hora } from './fechas.js';
-import { ESTADOS, porVolver } from './notas.js';
+import { ESTADOS, esReflexion, porVolver } from './notas.js';
 import { leerTarea } from './tareas.js';
 
 export function aJSON(notas, ahora = new Date(), extra = {}) {
@@ -60,6 +60,15 @@ export function porFusionar(existentes, entrantes) {
   return entrantes.filter((n) => !actuales.has(n.id) || n.modificada > actuales.get(n.id).modificada);
 }
 
+/** Notas de la copia que se quedan como están aquí porque la de aquí se editó más tarde. */
+export function masNuevasAqui(existentes, entrantes) {
+  const actuales = new Map(existentes.map((n) => [n.id, n]));
+  return entrantes.filter((n) => {
+    const a = actuales.get(n.id);
+    return a && a.modificada > n.modificada && ['texto', 'estado', 'borrada'].some((k) => a[k] !== n[k]);
+  });
+}
+
 /** Nombre de archivo válido en Windows, Android y Obsidian. */
 export function nombreArchivo(etiqueta) {
   const n = etiqueta.replace(/[\\/:*?"<>|#^[\]]/g, '-');
@@ -69,14 +78,14 @@ export function nombreArchivo(etiqueta) {
 const idBloque = (n) => `n-${n.id.replace(/[^a-zA-Z0-9-]/g, '')}`;
 
 function notaEnMarkdown(n, archivoDe) {
-  const lineas = [`## ${claveDia(n.creada)} ${hora(n.creada)}`, '', `**Estado:** ${ESTADOS[n.estado]}`];
+  const lineas = esReflexion(n) ? [`**Estado:** ${ESTADOS[n.estado]}`] : [];
   if (porVolver(n)) lineas.push(`**Vuelve:** ${n.vuelve}`);
   if (n.continua && archivoDe.has(n.continua)) {
     const o = archivoDe.get(n.continua);
     lineas.push(`**Continúa:** [[${o.archivo}#^${o.bloque}|una idea del ${o.dia}]]`);
   }
   // El identificador de bloque va separado por líneas en blanco, como pide Obsidian.
-  return [...lineas, '', ...(n.texto ? [n.texto, ''] : []), ...n.adjuntos.flatMap((a) => [`![[${nombreAdjunto(a)}]]`, '']), `^${idBloque(n)}`, ''].join('\n');
+  return [`## ${claveDia(n.creada)} ${hora(n.creada)}`, '', ...lineas, ...(lineas.length ? [''] : []), ...(n.texto ? [n.texto, ''] : []), ...n.adjuntos.flatMap((a) => [`![[${nombreAdjunto(a)}]]`, '']), `^${idBloque(n)}`, ''].join('\n');
 }
 
 /** Un archivo .md por etiqueta, más «sin-etiqueta.md» y un índice. */

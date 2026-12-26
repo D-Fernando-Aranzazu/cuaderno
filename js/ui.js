@@ -1,96 +1,122 @@
 // Piezas de interfaz compartidas. El texto de las notas entra siempre como texto,
 // nunca como HTML.
 import * as almacen from './almacen.js';
-import { extraer } from './etiquetas.js';
-import { claveDia, cuandoVuelve, desdeClave, fechaBreve, hora, nombreDia, opcionesVuelta, sumarDias } from './fechas.js';
-import { ESTADOS, ORDEN_ESTADOS, porVolver } from './notas.js';
+import { confirmar, guardando } from './avisos.js';
+import { clave, contar, extraer } from './etiquetas.js';
+import { claveDia, desdeClave, fechaBreve, opcionesVuelta, sumarDias } from './fechas.js';
+import { h } from './h.js';
+import { icono } from './iconos.js';
+import { ESTADOS, ORDEN_ESTADOS } from './notas.js';
 import { alternarTarea, leerTarea } from './tareas.js';
 
-/** h('button', { class: 'x', onclick: f }, 'Texto', otroNodo) */
-export function h(tipo, props = {}, ...hijos) {
-  const el = document.createElement(tipo);
-  for (const [k, v] of Object.entries(props ?? {})) {
-    if (v === null || v === undefined || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'value' || k === 'checked') el[k] = v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  el.append(...hijos.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
-  return el;
-}
-
-let reloj;
-/** Mensaje breve, con una acción opcional: { texto, accion }. */
-export function avisar(texto, boton = null, ms = 5000) {
-  const caja = document.getElementById('mensaje');
-  clearTimeout(reloj);
-  const cerrar = () => caja.replaceChildren();
-  caja.replaceChildren(h('div', {}, h('span', {}, texto), boton
-    ? h('button', { type: 'button', onclick: () => { cerrar(); boton.accion(); } }, boton.texto) : h('span')));
-  if (ms) reloj = setTimeout(cerrar, ms);
-}
-
-/** Muestra el error en vez de perderlo en la consola. */
-export function intentar(f) {
-  return async (...args) => {
-    try { return await f(...args); } catch (e) {
-      console.error(e);
-      avisar(e?.name === 'QuotaExceededError'
-        ? 'No queda espacio en el dispositivo. Libera espacio y vuelve a intentar.'
-        : e?.message || 'No se pudo completar. Vuelve a intentar.', null, 9000);
-      return undefined;
-    }
-  };
+/** Muestra un diálogo y espera a que se cierre. `armar(cerrar)` entrega su contenido; cerrar(valor) lo termina. */
+function dialogo(titulo, armar) {
+  return new Promise((resolver) => {
+    let valor = null;
+    const d = h('dialog', { 'aria-label': titulo, tabindex: '-1' });
+    d.append(h('h2', {}, titulo), ...armar((v) => { valor = v; d.close(); }).flat(Infinity).filter(Boolean));
+    d.addEventListener('close', () => { d.remove(); resolver(valor); });
+    // Tocar fuera cierra, como en el resto de Android.
+    d.addEventListener('click', (e) => {
+      const r = d.getBoundingClientRect();
+      if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+    });
+    document.body.append(d);
+    d.showModal();
+    d.focus(); // nada sale resaltado como si ya estuviera elegido
+  });
 }
 
 /** Diálogo con botones. Devuelve el valor del botón elegido, o null al cerrarlo. */
-export function preguntar(titulo, parrafos, botones) {
-  return new Promise((resolver) => {
-    const d = h('dialog', { 'aria-label': titulo },
-      h('h2', {}, titulo), [parrafos].flat().map((p) => h('p', {}, p)),
-      h('div', { class: 'acciones' }, botones.map((b) =>
-        h('button', { type: 'button', class: `boton ${b.clase ?? ''}`, onclick: () => d.close(b.valor) }, b.texto))));
-    d.addEventListener('close', () => { d.remove(); resolver(d.returnValue || null); });
-    document.body.append(d);
-    d.showModal();
-  });
-}
+export const preguntar = (titulo, parrafos, botones) => dialogo(titulo, (cerrar) => [
+  [parrafos].flat().map((p) => h('p', {}, p)),
+  h('div', { class: 'acciones' }, botones.map((b) =>
+    h('button', { type: 'button', class: `boton ${b.clase ?? ''}`, onclick: () => cerrar(b.valor) }, b.texto))),
+]);
 
 /** Pregunta qué día debe volver una nota. Devuelve el día, '' para quitarlo o null si se cancela. */
-export function elegirDia(actual = null) {
-  return new Promise((resolver) => {
-    const ahora = Date.now();
-    let elegido = null;
-    const elegir = (dia) => { elegido = dia; d.close(); };
-    const fecha = h('input', {
-      type: 'date', class: 'campo', min: claveDia(sumarDias(ahora, 1)), max: '2999-12-31',
-      onchange: () => { if (fecha.value && fecha.validity.valid) elegir(fecha.value); },
-    });
-    const d = h('dialog', { 'aria-label': '¿Cuándo quieres que vuelva?', tabindex: '-1' },
-      h('h2', {}, '¿Cuándo quieres que vuelva?'),
-      h('p', { class: 'nota-suave' }, 'Ese día la verás arriba en Escribir, al abrir la app. No suena ni avisa.'),
-      h('div', { class: 'dias-vuelta' }, opcionesVuelta(ahora).map(({ texto, dia }) => h('button', {
-        type: 'button', 'aria-pressed': String(dia === actual), onclick: () => elegir(dia),
-      }, texto, h('small', {}, fechaBreve(desdeClave(dia)))))),
-      h('label', { class: 'campo-con-titulo' }, h('span', {}, 'Otro día'), fecha),
-      h('div', { class: 'acciones' },
-        h('button', { type: 'button', class: 'boton', onclick: () => d.close() }, 'Cancelar'),
-        actual && h('button', { type: 'button', class: 'boton texto', onclick: () => elegir('') }, 'Que no vuelva')));
-    d.addEventListener('close', () => { d.remove(); resolver(elegido); });
-    document.body.append(d);
-    d.showModal();
-    d.focus(); // ningún día sale resaltado como si ya estuviera elegido
+export const elegirDia = (actual = null) => dialogo('¿Cuándo quieres que vuelva?', (cerrar) => {
+  const ahora = Date.now();
+  const fecha = h('input', {
+    type: 'date', class: 'campo', min: claveDia(sumarDias(ahora, 1)), max: '2999-12-31',
+    onchange: () => { if (fecha.value && fecha.validity.valid) cerrar(fecha.value); },
   });
+  return [
+    h('p', { class: 'nota-suave' }, 'Ese día la verás arriba en Escribir, al abrir la app. No suena ni avisa.'),
+    h('div', { class: 'dias-vuelta' }, opcionesVuelta(ahora).map(({ texto, dia }) => h('button', {
+      type: 'button', 'aria-pressed': String(dia === actual), onclick: () => cerrar(dia),
+    }, texto, h('small', {}, fechaBreve(desdeClave(dia)))))),
+    h('label', { class: 'campo-con-titulo' }, h('span', {}, 'Otro día'), fecha),
+    h('div', { class: 'acciones' },
+      h('button', { type: 'button', class: 'boton', onclick: () => cerrar(null) }, 'Cancelar'),
+      actual && h('button', { type: 'button', class: 'boton texto', onclick: () => cerrar('') }, 'Que no vuelva')),
+  ];
+});
+
+/** Qué etiquetas poner y quitar en las notas elegidas: { poner, quitar }, o null si se cancela. */
+export const elegirEtiquetas = (notas) => dialogo(`Etiquetas de ${notas.length} ${notas.length === 1 ? 'nota' : 'notas'}`, (cerrar) => {
+  const poner = new Map();
+  const quitar = new Map();
+  const ficha = (mapa, e, ...resto) => h('button', {
+    type: 'button', class: 'etiqueta', 'aria-pressed': 'false',
+    onclick: (ev) => {
+      if (mapa.has(e.clave)) mapa.delete(e.clave); else mapa.set(e.clave, e.etiqueta);
+      ev.currentTarget.setAttribute('aria-pressed', String(mapa.has(e.clave)));
+      revisar();
+    },
+  }, `#${e.etiqueta}`, resto);
+  const puestas = contar(notas);
+  const enTodas = new Set(puestas.filter((e) => e.total === notas.length).map((e) => e.clave));
+  const nueva = h('input', {
+    class: 'campo', placeholder: 'Escribe otra', 'aria-label': 'Escribe otra etiqueta', autocapitalize: 'none', autocomplete: 'off', enterkeyhint: 'done',
+    oninput: () => revisar(), onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); aplicar.click(); } },
+  });
+  const escritas = () => extraer(nueva.value.split(/[\s,]+/).filter(Boolean).map((e) => `#${e.replace(/^#+/, '')}`).join(' '));
+  const aplicar = h('button', {
+    type: 'button', class: 'boton principal',
+    onclick: () => cerrar({ poner: [...poner.values(), ...escritas().filter((e) => !poner.has(clave(e)))], quitar: [...quitar.values()] }),
+  }, 'Guardar');
+  function revisar() { aplicar.disabled = !poner.size && !quitar.size && !escritas().length; }
+  revisar();
+  return [
+    h('p', { class: 'nota-suave' }, 'Poner'),
+    h('div', { class: 'fila-etiquetas envuelta', role: 'group', 'aria-label': 'Poner etiquetas' },
+      almacen.etiquetasConocidas().filter((e) => !enTodas.has(e.clave)).slice(0, 12).map((e) => ficha(poner, e))),
+    nueva,
+    puestas.length ? [h('p', { class: 'nota-suave' }, 'Quitar'),
+      h('div', { class: 'fila-etiquetas envuelta quitar-etiquetas', role: 'group', 'aria-label': 'Quitar etiquetas' },
+        puestas.slice(0, 12).map((e) => ficha(quitar, e, h('small', {}, String(e.total)))))] : null,
+    h('div', { class: 'acciones' }, aplicar, h('button', { type: 'button', class: 'boton', onclick: () => cerrar(null) }, 'Cancelar')),
+  ];
+});
+
+/** Menú corto junto al botón que lo abre. opciones: [{ texto, dibujo, elegida, accion }]. */
+export function menu(ancla, nombre, opciones) {
+  const m = h('div', { class: 'menu-corto', role: 'menu', 'aria-label': nombre, popover: 'auto' }, opciones.map((o) => h('button', {
+    type: 'button', role: 'menuitemradio', 'aria-checked': String(Boolean(o.elegida)),
+    onclick: () => { m.hidePopover(); if (!o.elegida) o.accion(); },
+  }, o.dibujo, o.texto)));
+  m.addEventListener('toggle', (e) => { if (e.newState === 'closed') { m.remove(); if (ancla.isConnected) ancla.focus({ preventScroll: true }); } });
+  m.addEventListener('keydown', (e) => {
+    const paso = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!paso) return;
+    e.preventDefault();
+    const botones = [...m.children];
+    botones.at((botones.indexOf(document.activeElement) + paso) % botones.length).focus();
+  });
+  document.body.append(m);
+  m.showPopover();
+  const a = ancla.getBoundingClientRect();
+  const { width, height } = m.getBoundingClientRect();
+  m.style.left = `${Math.max(12, Math.min(a.right - width, innerWidth - width - 12))}px`;
+  m.style.top = `${a.bottom + height + 12 < innerHeight ? a.bottom : Math.max(12, a.top - height)}px`;
+  (m.querySelector('[aria-checked="true"]') ?? m.firstChild).focus({ preventScroll: true });
 }
 
-/** Elige (o quita) el día en que una nota guardada vuelve. Esperarla es dejarla para retomar. */
-export async function programar(id) {
-  const { vuelve, estado } = almacen.obtener(id);
-  const dia = await elegirDia(vuelve);
-  if (dia === null) return;
-  await almacen.cambiar(id, dia ? { vuelve: dia, estado: 'retomar' } : { vuelve: null });
-  avisar(dia ? `Vuelve ${cuandoVuelve(dia)}` : 'Ya no vuelve sola', { texto: 'Deshacer', accion: intentar(() => almacen.cambiar(id, { vuelve, estado })) });
-}
+export const marca = (estado) => h('span', { class: `marca ${estado}` });
+export const opcionesEstado = (actual, alElegir) => ORDEN_ESTADOS.map((e) => ({
+  texto: ESTADOS[e], dibujo: marca(e), elegida: e === actual, accion: () => alElegir(e),
+}));
 
 export function descargar(nombre, contenido, tipo) {
   const url = URL.createObjectURL(new Blob([contenido], { type: tipo }));
@@ -123,6 +149,12 @@ export function textoVivo(texto) {
   return partes;
 }
 
+/** Marca una tarea sobre lo que hay en el disco, y solo si sigue siendo la misma línea. */
+const marcarTarea = (id, linea, numero) => almacen.cambiar(id, (n) => {
+  if (leerTarea(n.texto.split('\n')[numero] ?? '')?.texto !== leerTarea(linea).texto) throw new Error('La nota cambió en otra ventana. Ábrela para ver cómo quedó.');
+  return { texto: alternarTarea(n.texto, numero) };
+});
+
 /** Contenido completo de una nota: tareas que se pueden marcar y texto con enlaces. */
 export function cuerpoNota(n) {
   const partes = [];
@@ -132,61 +164,42 @@ export function cuerpoNota(n) {
     const t = leerTarea(linea);
     if (!t) { suelto.push(linea); return; }
     cerrar();
-    partes.push(h('div', { class: `tarea ${t.hecha ? 'hecha' : ''}` },
-      h('label', {}, h('input', {
-        type: 'checkbox', checked: t.hecha, 'aria-label': t.texto || 'Pendiente',
-        onchange: intentar(() => almacen.cambiar(n.id, { texto: alternarTarea(almacen.obtener(n.id).texto, i) })),
-      })), h('span', {}, textoVivo(t.texto))));
+    const casilla = h('input', {
+      type: 'checkbox', checked: t.hecha, 'aria-label': t.texto || 'Pendiente',
+      onchange: guardando(async () => { await marcarTarea(n.id, linea, i); confirmar('Guardado', null, { ms: 1800 }); }, { alFallar: () => { casilla.checked = t.hecha; } }),
+    });
+    partes.push(h('div', { class: `tarea ${t.hecha ? 'hecha' : ''}` }, h('label', {}, casilla), h('span', {}, textoVivo(t.texto))));
   });
   cerrar();
   return partes;
 }
 
-export async function moverAPapelera(id) {
-  await almacen.cambiar(id, { borrada: Date.now() });
-  avisar('En la papelera', { texto: 'Deshacer', accion: intentar(() => almacen.cambiar(id, { borrada: null })) });
-}
-
-// adjuntos.js usa este archivo; para no importarse en círculo, le entrega aquí su función.
-let dibujarAdjuntos = () => null;
-export const usarAdjuntos = (f) => { dibujarAdjuntos = f; };
-
-/** Una nota en una lista. El círculo cambia el estado; el texto la abre. */
-export function filaNota(n, { conDia = false } = {}) {
-  const abrir = (e) => {
-    if (!e.target.closest('a, button') && !getSelection().toString() && !e.target.closest('label')) location.hash = `#/nota/${encodeURIComponent(n.id)}`;
-  };
-  const siguiente = ORDEN_ESTADOS[(ORDEN_ESTADOS.indexOf(n.estado) + 1) % ORDEN_ESTADOS.length];
-  const larga = !/^\s*[-*] \[[ xX]\] /m.test(n.texto) && (n.texto.length > 380 || n.texto.split('\n').length > 7);
-  return h('li', { class: `nota ${n.estado}` },
-    h('div', { class: 'contenido' },
-      n.texto && h('div', { class: `cuerpo ${larga ? 'larga' : ''}`, onclick: abrir }, cuerpoNota(n)),
-      dibujarAdjuntos(n.adjuntos)),
-    h('button', {
-      type: 'button', class: 'punto', title: ESTADOS[n.estado],
-      'aria-label': `${ESTADOS[n.estado]}. Cambiar a ${ESTADOS[siguiente]}`,
-      onclick: intentar(async () => {
-        const antes = n.estado;
-        await almacen.cambiar(n.id, { estado: siguiente });
-        avisar(ESTADOS[siguiente], { texto: 'Deshacer', accion: intentar(() => almacen.cambiar(n.id, { estado: antes })) });
-      }),
-    }, h('span', { class: `marca ${n.estado}` })),
-    h('div', { class: 'pie' },
-      h('a', { href: `#/nota/${encodeURIComponent(n.id)}` },
-        h('time', { datetime: claveDia(n.creada) }, conDia ? `${nombreDia(n.creada)}, ${hora(n.creada)}` : hora(n.creada))),
-      n.fijada && h('span', {}, 'Fijada'),
-      porVolver(n) ? h('span', { class: 'cuando' }, `Vuelve ${cuandoVuelve(n.vuelve)}`) : n.estado !== 'abierta' && h('span', {}, ESTADOS[n.estado]),
-      n.continua && h('span', {}, 'Continúa otra idea')));
-}
-
-/** Selector de los tres estados. */
-export function selectorEstado(actual, alElegir) {
-  const grupo = h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Estado' });
-  const pintar = (elegido) => grupo.replaceChildren(...ORDEN_ESTADOS.map((e) =>
-    h('button', {
-      type: 'button', 'aria-pressed': String(e === elegido),
-      onclick: () => { pintar(e); alElegir(e); },
-    }, h('span', { class: `marca ${e}` }), ESTADOS[e])));
-  pintar(actual);
+/**
+ * Botones de los que se elige uno. Si `alElegir` devuelve una promesa, el botón queda «esperando»
+ * y no se marca solo: quien lo usa llama a poner(valor) con lo que de verdad quedó guardado.
+ */
+export function segmentos(nombre, opciones, actual, alElegir) {
+  const botones = new Map(opciones.map(([valor, ...contenido]) => [valor, h('button', {
+    type: 'button',
+    onclick: async (e) => {
+      const b = e.currentTarget;
+      if (b.getAttribute('aria-pressed') === 'true') return;
+      const espera = alElegir(valor);
+      if (!(espera instanceof Promise)) { grupo.poner(valor); return; }
+      b.classList.add('esperando');
+      try { await espera; } finally { b.classList.remove('esperando'); }
+    },
+  }, contenido)]));
+  const grupo = h('div', { class: 'segmentos', role: 'group', 'aria-label': nombre }, [...botones.values()]);
+  grupo.poner = (valor) => botones.forEach((b, v) => b.setAttribute('aria-pressed', String(v === valor)));
+  grupo.poner(actual);
   return grupo;
 }
+
+/** Los tres estados de una reflexión. */
+export const selectorEstado = (actual, alElegir) =>
+  segmentos('Estado', ORDEN_ESTADOS.map((e) => [e, marca(e), ESTADOS[e]]), actual, alElegir);
+
+/** Reflexión, o simple nota. */
+export const selectorGrupo = (actual, alElegir) =>
+  segmentos('Qué es', [['reflexion', icono('farol'), 'Reflexión'], ['nota', icono('hoja'), 'Nota o dato']], actual, alElegir);

@@ -15,6 +15,7 @@
   --voz: "Noto Serif", Charter, "Iowan Old Style", Cambria, Georgia, serif;
   --util: system-ui, "Segoe UI", Roboto, sans-serif;
   --nav: 60px;
+  --margen: 16px;
   color-scheme: dark;
 }
 [data-tema="claro"] {
@@ -49,10 +50,11 @@ button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--farol); outline-offset: 2px; }
 svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .nota-suave { color: var(--suave); font-size: .92rem; }
+.oculto { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
 .cuando { color: var(--lila); font-weight: 600; font-size: .92rem; }
 
 /* Estructura */
-#contenido { max-width: 680px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px calc(var(--nav) + 28px + env(safe-area-inset-bottom)); }
+#contenido { max-width: 680px; margin: 0 auto; padding: calc(12px + var(--aviso, 0px) + env(safe-area-inset-top)) 16px calc(var(--nav) + 28px + env(safe-area-inset-bottom)); }
 .vista { display: grid; gap: 18px; }
 .vista > * { min-width: 0; }
 #vista:focus { outline: none; }
@@ -83,6 +85,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   background: var(--farol); color: var(--sobre-farol); font-size: 1.12rem; font-weight: 650;
 }
 .boton-guardar:active { transform: scale(.985); }
+.boton-guardar { display: flex; align-items: center; justify-content: center; gap: 8px; transition: background-color .2s, color .2s; }
+.boton-guardar svg { width: 24px; height: 24px; stroke-width: 2.4; }
+.boton-guardar[data-estado="guardada"] { background: var(--musgo); color: var(--fondo); }
 .boton-redondo { flex: 0 1 52px; min-width: 44px; height: 52px; padding: 0; border-radius: 50%; border: 1px solid var(--linea); background: none; display: grid; place-items: center; }
 .boton-redondo svg { width: 24px; height: 24px; }
 .boton-redondo[aria-pressed="true"] { background: var(--peligro); border-color: var(--peligro); color: var(--fondo); }
@@ -157,6 +162,10 @@ dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .etiqueta[aria-pressed="true"], .etiqueta.activa { background: var(--texto); color: var(--fondo); }
 .etiqueta[aria-pressed="true"] small, .etiqueta.activa small { color: inherit; }
 .etiqueta svg { width: 18px; height: 18px; margin-left: -2px; }
+.es-reflexion svg { color: var(--suave); }
+.etiqueta.es-reflexion.encendido { background: var(--farol); color: var(--sobre-farol); font-weight: 600; }
+.etiqueta.es-reflexion.encendido svg { color: inherit; }
+.quitar-etiquetas .etiqueta[aria-pressed="true"] { background: var(--peligro); color: var(--fondo); text-decoration: line-through; }
 ::highlight(busqueda) { background: var(--farol); color: var(--sobre-farol); }
 .en-texto { color: var(--farol); text-decoration: none; }
 .en-texto:hover { text-decoration: underline; }
@@ -187,17 +196,76 @@ dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .dias-vuelta small { color: var(--suave); font-weight: 400; font-size: .85rem; }
 
 /* Notas */
-.nota { padding: 14px 0; border-bottom: 1px solid var(--linea); display: grid; grid-template-columns: 1fr 44px; gap: 2px 8px; }
+.nota { position: relative; padding: 14px 0 8px; border-bottom: 1px solid var(--linea); display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 0 8px; }
+.nota.simple { grid-template-columns: minmax(0, 1fr); }
 .nota .contenido { display: grid; gap: 10px; min-width: 0; }
 .nota .cuerpo { font: 1.06rem/1.55 var(--voz); white-space: pre-wrap; cursor: pointer; }
 .nota .cuerpo.larga { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
-.nota .pie { grid-column: 1; color: var(--suave); font-size: .86rem; display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; }
-.nota .pie a { padding: 6px 0; color: var(--suave); text-decoration: none; }
+.nota .pie { grid-column: 1 / -1; min-height: 44px; color: var(--suave); font-size: .86rem; display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; }
+.nota .pie a { padding: 12px 0; color: var(--suave); text-decoration: none; }
 .nota .pie .cuando { font-size: inherit; }
+/* El farol dice qué es una reflexión: encendido lo es, apagado es una simple nota. */
+.farol { flex: none; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; color: var(--suave); }
+.farol svg { width: 21px; height: 21px; stroke-width: 1.6; opacity: .75; }
+.farol.encendido { color: var(--farol); }
+.farol.encendido svg { opacity: 1; fill: color-mix(in srgb, var(--farol) 26%, transparent); }
 .nota.resuelta .cuerpo { color: var(--suave); }
 .lista h2 { padding-top: 22px; color: var(--suave); font-size: .95rem; font-weight: 600; }
+/* Lo que está lejos de la pantalla no se calcula: con mil filas, tocar una no mueve las demás. */
+.lista .nota { content-visibility: auto; contain-intrinsic-size: auto 150px; }
+.lista .vacio { padding-block: 8px 14px; }
+@media (pointer: coarse) { .lista .nota { user-select: none; -webkit-touch-callout: none; } }
 .lista h2:first-child { padding-top: 6px; }
 .lista h2::first-letter { text-transform: uppercase; }
+
+/* Mientras el disco confirma, lo tocado late: se ve que el toque llegó y que falta guardar. */
+.esperando { animation: latido 1s ease-in-out infinite; pointer-events: none; }
+.girando { flex: none; width: 18px; height: 18px; border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: giro .8s linear infinite; }
+@keyframes giro { to { transform: rotate(1turn); } }
+
+/* Elegir varias: la fila entera es el botón. */
+.eligiendo .nota { cursor: pointer; margin-inline: calc(-1 * var(--margen)); padding-inline: 54px var(--margen); }
+.eligiendo .nota > * { pointer-events: none; }
+.eligiendo .nota::before { content: ""; position: absolute; left: 16px; top: 16px; width: 24px; height: 24px; border: 2px solid var(--suave); border-radius: 50%; }
+.eligiendo .nota[aria-checked="true"] { background: var(--superficie); }
+.eligiendo .nota[aria-checked="true"]::before { border-color: var(--texto); background: var(--texto); }
+.eligiendo .nota[aria-checked="true"]::after { content: ""; position: absolute; left: 25px; top: 20px; width: 6px; height: 12px; border: solid var(--fondo); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.eligiendo .nota .farol { visibility: hidden; }
+.eligiendo .nota:focus-visible { outline-offset: -3px; }
+[inert] { opacity: .4; }
+.barra-elegidas { position: fixed; z-index: 6; inset: 0 0 auto; min-height: 63px; display: flex; align-items: center; gap: 4px; padding: calc(6px + env(safe-area-inset-top)) 8px 6px; background: var(--elevado); }
+.barra-elegidas p { flex: 1; font-size: 1.12rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.barra-elegidas .boton.texto { color: var(--texto); font-weight: 600; }
+.barra-acciones { position: fixed; z-index: 6; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 0 4px env(safe-area-inset-bottom); background: var(--elevado); }
+.barra-acciones button { min-height: calc(var(--nav) + 4px); padding: 4px 2px; border: 0; border-radius: 14px; background: none; font-size: .78rem; line-height: 1.1; display: grid; justify-items: center; align-content: center; gap: 4px; }
+.barra-acciones svg { width: 24px; height: 24px; }
+.barra-acciones .peligro { color: var(--peligro); }
+.barra-acciones button:disabled { opacity: .35; cursor: default; }
+.eligiendo #navegacion { display: none; }
+
+/* Menú corto junto a un botón */
+.menu-corto { position: fixed; inset: auto; margin: 0; padding: 6px; min-width: 190px; border: 1px solid var(--linea); border-radius: 18px; background: var(--elevado); color: var(--texto); box-shadow: 0 10px 30px rgb(4 14 17 / .45); }
+.menu-corto button { width: 100%; min-height: 50px; padding: 0 16px 0 14px; border: 0; border-radius: 13px; background: none; display: flex; align-items: center; gap: 12px; text-align: left; }
+.menu-corto button[aria-checked="true"] { background: var(--superficie); font-weight: 650; }
+
+/* Temas */
+.temas { display: grid; }
+.tema { display: flex; align-items: flex-start; gap: 4px; border-bottom: 1px solid var(--linea); }
+.tema > a { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: baseline; padding: 16px 0; text-decoration: none; }
+.tema strong { font: 600 1.3rem/1.25 var(--voz); }
+.tema strong::first-letter { text-transform: uppercase; }
+.tema .cuantas { color: var(--suave); font-size: .9rem; }
+.tema .proporcion { grid-column: 1 / -1; display: flex; gap: 3px; height: 6px; margin-block: 2px; }
+.tema .proporcion i { border-radius: 3px; min-width: 6px; background: var(--musgo); }
+.tema .proporcion .abierta { background: var(--farol); }
+.tema .proporcion .retomar { background: var(--lila); }
+.tema .detalle { grid-column: 1 / -1; color: var(--suave); font-size: .88rem; }
+.tema .muestra-tema { grid-column: 1 / -1; font: 1rem/1.45 var(--voz); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.tema .boton-icono { margin-top: 8px; margin-right: -10px; color: var(--suave); }
+.tema .boton-icono svg { width: 20px; height: 20px; }
+.tema-abierto { display: grid; gap: 10px; padding: 16px 18px 18px; border-radius: 4px 22px 22px 22px; background: var(--superficie); }
+.tema-abierto .cabecera { margin: -6px -10px -6px 0; }
+.tema-abierto h1 { font: 600 1.35rem/1.25 var(--voz); }
 
 /* Estado: círculo vacío, medio o lleno. La forma basta, sin depender del color. */
 .punto { width: 44px; height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; display: grid; place-items: center; }
@@ -205,6 +273,11 @@ dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .marca.retomar { border-color: var(--lila); background: linear-gradient(90deg, var(--lila) 50%, transparent 50%); }
 .marca.resuelta { border-color: var(--musgo); background: var(--musgo); }
 .segmentos { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 16px; background: var(--superficie); }
+.segmentos svg { flex: none; width: 21px; height: 21px; }
+.segmentos.grupos { grid-auto-columns: auto; grid-template-columns: .7fr 1fr 1.15fr; }
+.segmentos.grupos button { flex-direction: column; gap: 0; }
+.segmentos.grupos small { color: var(--suave); font-size: .8rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.que-es { display: grid; gap: 8px; }
 .segmentos button { min-height: 46px; padding: 4px 6px; border: 0; border-radius: 12px; background: none; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: .92rem; line-height: 1.15; }
 .segmentos button[aria-pressed="true"] { background: var(--elevado); font-weight: 650; box-shadow: inset 0 0 0 1px var(--linea); }
 
@@ -229,6 +302,11 @@ dialog.visor[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .campo::placeholder, .hoja::placeholder { color: var(--suave); opacity: 1; }
 .hoja { width: 100%; min-height: 96px; padding: 0; border: 0; outline: 0; resize: none; field-sizing: content; background: none; caret-color: var(--farol); font: 1.25rem/1.55 var(--voz); }
 .tareas:empty, .vista > p:empty { display: none; }
+.encabezado-lista { display: flex; align-items: center; gap: 4px; margin: -8px 0 -14px; min-height: 46px; }
+.encabezado-lista p { flex: 1; }
+.encabezado-lista .boton { flex: none; }
+.encabezado-lista .boton svg { width: 20px; height: 20px; }
+.abriendo { display: flex; align-items: center; gap: 10px; color: var(--suave); }
 .campo { width: 100%; padding: 12px 14px; border: 1px solid var(--linea); border-radius: 14px; background: var(--superficie); }
 ::file-selector-button { min-height: 38px; margin-right: 12px; padding: 0 14px; border: 0; border-radius: 19px; background: var(--elevado); color: var(--texto); font: inherit; }
 textarea.campo { resize: vertical; min-height: 110px; }
@@ -239,6 +317,12 @@ textarea.campo.voz { font: 1.15rem/1.55 var(--voz); field-sizing: content; }
 .buscador input { min-height: 50px; border-radius: 25px; padding-inline: 20px; }
 .cabecera { display: flex; align-items: center; gap: 8px; }
 .cabecera h1 { flex: 1; }
+.cabecera.fija { position: sticky; z-index: 3; top: 0; margin: -12px -16px -8px; padding: calc(4px + env(safe-area-inset-top)) 16px 4px; background: var(--fondo); }
+.cabecera.fija > .nota-suave { flex: 1; min-width: 0; }
+.guardado { flex: none; display: flex; align-items: center; gap: 4px; max-width: 48%; color: var(--suave); font-size: .88rem; }
+.guardado svg { width: 18px; height: 18px; stroke-width: 2.4; }
+.guardado.listo { color: var(--musgo); }
+.guardado.falla { color: var(--peligro); font-weight: 600; }
 .campo-con-titulo { display: grid; gap: 6px; }
 .campo-con-titulo > span { font-weight: 600; }
 .opcion { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 0; }
@@ -280,14 +364,29 @@ details .nota:last-child { border: 0; }
 
 /* Mensajes y diálogos */
 #mensaje { position: fixed; z-index: 9; left: 50%; bottom: calc(var(--nav) + 14px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); }
-#mensaje > div { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 18px; min-height: 48px; border-radius: 24px; background: var(--texto); color: var(--fondo); }
+#mensaje > div { display: flex; align-items: center; gap: 10px; padding: 6px 18px; min-height: 48px; border-radius: 24px; background: var(--texto); color: var(--fondo); box-shadow: 0 6px 22px rgb(4 14 17 / .4); }
+#mensaje svg { flex: none; width: 22px; height: 22px; margin-left: -4px; stroke-width: 2.6; }
+#mensaje .error { background: var(--peligro); }
+#mensaje > div > span:not(.girando) { flex: 1; min-width: 0; overflow-wrap: break-word; }
+#mensaje button { flex: none; margin-right: -10px; white-space: nowrap; }
+/* Lo que explica una falla es largo: el botón va debajo, entero. */
+#mensaje .error { flex-wrap: wrap; justify-content: flex-end; padding-block: 12px 6px; }
+#mensaje > .error > span:not(.girando) { flex: 1 0 100%; }
+/* En Escribir, arriba: abajo taparía Guardar cuando la pantalla se llena. */
+[data-ruta="escribir"] #mensaje { bottom: auto; top: calc(10px + env(safe-area-inset-top)); }
 #mensaje button { min-height: 40px; padding: 0 12px; border: 0; background: none; font-weight: 700; text-decoration: underline; }
 dialog { width: min(460px, calc(100vw - 32px)); padding: 22px; border: 1px solid var(--linea); border-radius: 22px; background: var(--superficie); color: var(--texto); }
 dialog[open] { display: grid; gap: 14px; }
 dialog:focus { outline: 0; }
+dialog .etiqueta:not([aria-pressed="true"]) { background: var(--elevado); }
 dialog::backdrop { background: rgb(4 14 17 / .7); }
 
 /* Con el teclado abierto queda poca altura: se guarda todo lo que no es escribir. */
+/* En una pantalla estrecha los estados van con su círculo encima, sin partir palabras. */
+@media (max-width: 379px) {
+  .segmentos button { flex-direction: column; gap: 3px; padding-inline: 2px; font-size: .84rem; overflow-wrap: normal; }
+  .barra-acciones button { font-size: .72rem; }
+}
 /* Con el dictado activado son cinco botones: deben caber redondos y sin tocar el borde. */
 @media (max-width: 399px) {
   .barra-guardar { gap: 6px; }
@@ -305,6 +404,9 @@ dialog::backdrop { background: rgb(4 14 17 / .7); }
   #navegacion { inset: 0 auto 0 0; width: 104px; grid-template-columns: 1fr; align-content: center; gap: 10px; border: 0; border-right: 1px solid var(--linea); }
   #contenido { padding-block: 36px 60px; }
   .buscador { margin-top: -36px; padding-top: 36px; }
+  .cabecera.fija { margin-top: -36px; padding-top: 28px; }
+  .barra-elegidas, .barra-acciones { left: 104px; padding-inline: max(16px, calc((100vw - 104px - 680px) / 2)); }
+  .eligiendo #navegacion { display: grid; }
   #mensaje { bottom: 28px; }
   #campo { min-height: 220px; }
 }

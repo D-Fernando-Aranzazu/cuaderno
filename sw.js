@@ -1,6 +1,6 @@
 // Service worker: guarda la app completa para que abra sin internet y recibe lo que
 // otras apps comparten. La versión la calcula «npm run version-sw»: no editar a mano.
-const VERSION = '47738e8bf5';
+const VERSION = '8d9c1d6119';
 const CACHE = `cuaderno-app-${VERSION}`;
 const ARCHIVOS = [
   './',
@@ -9,9 +9,12 @@ const ARCHIVOS = [
   'iconos/icono-512.png',
   'iconos/icono-adaptable-512.png',
   'iconos/icono.svg',
+  'js/acciones.js',
+  'js/actualizacion.js',
   'js/adjuntos.js',
   'js/almacen.js',
   'js/app.js',
+  'js/avisos.js',
   'js/bd.js',
   'js/busqueda.js',
   'js/camino.js',
@@ -20,14 +23,19 @@ const ARCHIVOS = [
   'js/etiquetas.js',
   'js/exportar.js',
   'js/fechas.js',
+  'js/fila.js',
   'js/grabadora.js',
+  'js/h.js',
   'js/iconos.js',
   'js/notas.js',
   'js/resaltar.js',
   'js/resumen.js',
+  'js/seleccion.js',
   'js/tareas.js',
   'js/tema.js',
+  'js/temas.js',
   'js/ui.js',
+  'js/version.js',
   'js/vistas/domingo.js',
   'js/vistas/escribir.js',
   'js/vistas/importar.js',
@@ -35,6 +43,7 @@ const ARCHIVOS = [
   'js/vistas/nota.js',
   'js/vistas/notas.js',
   'js/vistas/ordenar.js',
+  'js/vistas/temas.js',
   'js/voz.js',
   'js/whatsapp.js',
   'js/zip.js',
